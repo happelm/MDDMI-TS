@@ -19,7 +19,7 @@ Troubleshooting method and service-side tools, log files, registration and enrol
 
 ### Day 2 – Apps, protect, support
 
-App deployment and the Intune Management Extension, scripts and remediations, compliance and Conditional Access, SSO and Microsoft Entra Kerberos, legacy management conflicts (demo), support, retire and community tools.
+App deployment and the Intune Management Extension, scripts and remediations, compliance and Conditional Access, SSO and Microsoft Entra Kerberos, legacy management conflicts (demo), support, retire and community tools, troubleshooting at scale with scripts and Graph.
 
 | Lab | Title | Time |
 |---|---|---|
@@ -27,9 +27,32 @@ App deployment and the Intune Management Extension, scripts and remediations, co
 | 6.1 | [Trace a platform script and a remediation](Instructions/Labs/LAB_06_1_trace-a-platform-script-and-a-remediation.md) | 40 min |
 | 6.2 | [Force the reinstall of a required app](Instructions/Labs/LAB_06_2_force-the-reinstall-of-a-required-app.md) | 25 min |
 | 7.1 | [Trace a compliance block](Instructions/Labs/LAB_07_1_trace-a-compliance-block.md) | 30 min |
-| 8.1 | [Windows Hello and cloud Kerberos](Instructions/Labs/LAB_08_1_windows-hello-and-cloud-kerberos.md) | 45 min |
-| 10.1 | [Troubleshoot with Microsoft Graph](Instructions/Labs/LAB_10_1_troubleshoot-with-microsoft-graph.md) | 30 min |
-| 10.2 | [Partner breaks, you fix](Instructions/Labs/LAB_10_2_partner-breaks-you-fix.md) (draft, if time permits) | 30 min |
+| 8.1 | [Windows Hello and cloud Kerberos](Instructions/Labs/LAB_08_1_windows-hello-and-cloud-kerberos.md) | 10 min |
+| 11.1 | [Script your triage](Instructions/Labs/LAB_11_1_script-your-triage.md) (draft) | 45 min |
+| 11.2 | [Build a client health sensor](Instructions/Labs/LAB_11_2_build-a-client-health-sensor.md) (draft) | 25 min |
+| 11.3 | [Troubleshoot with Microsoft Graph](Instructions/Labs/LAB_11_3_troubleshoot-with-microsoft-graph.md) (draft, optional) | 30 min |
+| 11.4 | [Final case: partner breaks, you fix](Instructions/Labs/LAB_11_4_final-case-partner-breaks-you-fix.md) (draft, if time permits) | 30 min |
+
+### Review questions
+
+Understanding questions with hidden answers – for the start of the next day and for after the course.
+
+[Day 1 review](Instructions/Review/day-1-review.md) – for the morning of Day 2
+
+[Day 2 review](Instructions/Review/day-2-review.md) – for the end of the course and later
+
+### Day notes
+
+Summary of each day with sources – the slide content in reading form.
+
+| Day | Notes |
+|---|---|
+| 1 | [Method, enroll, configure](Instructions/Notes/DAY_01_notes.md) |
+| 2 | [Apps, protect, support](Instructions/Notes/DAY_02_notes.md) |
+
+### Toolbox
+
+[Toolbox](https://github.com/happelm/MDDMI-TS/tree/main/Toolbox) – read-only diagnostics scripts from Module 11 to take home (draft)
 
 ### Appendix
 
