@@ -57,6 +57,6 @@ Compare every setting of `etcX-Case` with your own working object from Lab 5.1 o
 
 </details>
 
-**Note:** Your partner's object reaches CL3 like every other assignment – after a sync, an app within minutes. A remediation runs on its schedule; restart the IME if nothing shows up in `HealthScripts.log` after 5 minutes.
+**Note:** Your partner's object reaches CL3 like every other assignment – after a sync, an app within minutes. A remediation runs on its schedule – an IME restart does not start it. If nothing shows up in `HealthScripts.log` after 5 minutes, use **Run remediation** on your CL3 as in Lab 6.1.
 
 **Why:** In the real world nobody tells you the cause. You know what healthy looks like – the first deviation shows you where to look.
