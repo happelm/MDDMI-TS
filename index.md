@@ -59,6 +59,8 @@ Summary of each day with sources – the slide content in reading form.
 
 [Sensor builder](Toolbox/Builders/sensor-builder.html) – pick checks for Windows devices; builds the detection script of a sensor: a remediation package without remediation script that reports one line per device (draft).
 
+[Remediation results](Toolbox/Builders/remediation-results.html) – signs in with your account and shows the results of a remediation or sensor for every device from Microsoft Graph; outputs written as key=value become columns you can filter and count (draft, needs an app registration – see the Toolbox README).
+
 [Error code decoder](Toolbox/Builders/error-code-decoder.html) – converts an error code between hex and decimal, splits the HRESULT and looks it up in the Microsoft Learn tables for app installation, enrollment and Conditional Access; decodes the Win32 app state numbers (draft).
 
 ### Appendix

@@ -22,7 +22,20 @@ Web pages in the lab guide – they sign in nowhere and send nothing.
 | Page | Purpose |
 |---|---|
 | [Sensor builder](https://happelm.github.io/MDDMI-TS/Toolbox/Builders/sensor-builder.html) | Pick checks and limits; builds your own detection script for a sensor (remediation package without remediation script), like `Detect-IntuneClientHealth.ps1`. |
+| [Remediation results](https://happelm.github.io/MDDMI-TS/Toolbox/Builders/remediation-results.html) | Signs in (delegated) and loads `deviceRunStates` of one remediation for all devices. Splits `key=value` outputs into columns, counts findings, filters, CSV export. Sample data without sign-in. Needs the app registration below. |
 | [Error code decoder](https://happelm.github.io/MDDMI-TS/Toolbox/Builders/error-code-decoder.html) | Hex/decimal conversion, HRESULT facility and code, lookup in the Learn tables for app installation, Windows enrollment, device registration and Conditional Access; Win32 app state numbers. |
+
+### App registration for Remediation results
+
+Once per tenant, by an admin who can grant consent:
+
+1. Entra admin center → Identity → Applications → App registrations → **New registration**: name `Intune remediation results`, accounts in this organizational directory only.
+2. Redirect URI: platform **Single-page application**, `https://happelm.github.io/MDDMI-TS/Toolbox/Builders/remediation-results.html`.
+3. API permissions → Microsoft Graph → **Delegated** → `DeviceManagementScripts.Read.All` → **Grant admin consent**.
+4. Give the users the **Directory (tenant) ID** and the **Application (client) ID**. The page stores both only in their browser.
+
+The page signs in as the user: their Intune role and scope tags still decide which remediations and devices they see.
+Permission source: Microsoft Learn – [List deviceHealthScriptDeviceStates](https://learn.microsoft.com/graph/api/intune-devices-devicehealthscriptdevicestate-list?view=graph-rest-beta).
 
 ## Run a script
 

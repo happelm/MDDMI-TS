@@ -58,4 +58,6 @@ lab:
 
 **Your own sensor:** The [Sensor builder](../../Toolbox/Builders/sensor-builder.html) builds a detection script with the checks and limits you pick – for example join type, Defender signatures or days since the last restart. Same package settings as above.
 
+**For the whole fleet:** The [Remediation results](../../Toolbox/Builders/remediation-results.html) page loads the same `deviceRunStates` for every device and turns the `key=value` parts of the output into columns – for example all devices with `LowDisk`. It needs an app registration in the tenant; the trainer shows it.
+
 **Clean up:** Delete `etcX-Sensor` at the end of the course, together with your other `etcX-` objects.

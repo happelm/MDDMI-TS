@@ -1,0 +1,387 @@
+---
+layout: default
+title: 'Remediation results'
+---
+
+{% raw %}
+<style>
+  .rrv fieldset { border: 1px solid #d0d7de; border-radius: 6px; padding: 12px 16px 16px; margin: 0 0 20px; min-width: 0; }
+  .rrv legend { font-weight: 600; padding: 0 6px; }
+  .rrv label { display: block; font-weight: 600; font-size: 14px; margin: 10px 0 4px; }
+  .rrv .hint { font-weight: 400; color: #57606a; font-size: 13px; }
+  .rrv input[type=text], .rrv select { width: 100%; box-sizing: border-box; font: inherit; font-size: 14px; padding: 5px 8px; border: 1px solid #d0d7de; border-radius: 6px; background: #fff; }
+  .rrv .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0 16px; }
+  .rrv button { font: inherit; font-size: 14px; padding: 5px 14px; border: 1px solid #d0d7de; border-radius: 6px; background: #f6f8fa; cursor: pointer; }
+  .rrv button.primary { background: #0078d4; border-color: #0078d4; color: #fff; }
+  .rrv button:disabled { opacity: .5; cursor: default; }
+  .rrv .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; align-items: center; }
+  .rrv .hidden { display: none !important; }
+  .rrv .msg { font-size: 14px; margin: 8px 0; color: #57606a; }
+  .rrv .msg.err { color: #cf222e; } .rrv .msg.ok { color: #1a7f37; }
+  .rrv .who { font-size: 13px; color: #57606a; }
+  .rrv .tiles { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 4px; }
+  .rrv .tile { border: 1px solid #d0d7de; border-radius: 6px; padding: 6px 12px; background: #fff; cursor: pointer; font: inherit; text-align: left; }
+  .rrv .tile b { display: block; font-size: 20px; line-height: 1.2; }
+  .rrv .tile span { font-size: 12px; color: #57606a; }
+  .rrv .tile.on { border-color: #0078d4; box-shadow: inset 0 0 0 1px #0078d4; }
+  .rrv .tile.find b { color: #cf222e; }
+  .rrv .tile.state b { color: #0078d4; }
+  .rrv .tbl { overflow-x: auto; border: 1px solid #d0d7de; border-radius: 6px; max-height: 70vh; }
+  .rrv table.res { border-collapse: collapse; width: 100%; display: table; font-size: 13px; margin: 0; }
+  .rrv table.res th { position: sticky; top: 0; background: #f6f8fa; z-index: 1; cursor: pointer; white-space: nowrap; }
+  .rrv table.res th, .rrv table.res td { padding: 4px 8px; border: 0; border-bottom: 1px solid #eaeef2; vertical-align: top; }
+  .rrv table.res tr.filters th { top: 30px; cursor: default; }
+  .rrv table.res tr.filters input { font-size: 12px; padding: 2px 6px; min-width: 70px; }
+  .rrv td.out { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; min-width: 320px; max-width: 560px; overflow-wrap: anywhere; }
+  .rrv table.res td:first-child { white-space: nowrap; }
+  .rrv td.k { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; white-space: nowrap; }
+  .rrv td.k.f { color: #cf222e; font-weight: 600; }
+  .rrv .pill { display: inline-block; padding: 0 8px; border-radius: 10px; font-size: 12px; background: #eaeef2; white-space: nowrap; }
+  .rrv .pill.fail, .rrv .pill.remediationFailed, .rrv .pill.scriptError { background: #ffebe9; color: #cf222e; }
+  .rrv .pill.success { background: #dafbe1; color: #1a7f37; }
+  .rrv .pill.pending { background: #fff8c5; color: #9a6700; }
+</style>
+
+<h1>Remediation results</h1>
+
+<p><strong>Draft:</strong> the results of a remediation – or a sensor from Lab 11.2 – for every device, from Microsoft Graph, with filters.
+Outputs written as <code>key=value</code> (for example <code>ISSUES LowDisk=7%; IME=Stopped | FreeC=7%</code>) become columns you can filter and count.
+You sign in with your own account, so your Intune role decides what you see. Nothing is sent anywhere except to Microsoft sign-in and Microsoft Graph.</p>
+
+<div class="rrv" id="rrv">
+
+<fieldset id="setup">
+  <legend>1. Connection</legend>
+  <div class="row">
+    <div><label for="tenantId">Tenant ID <span class="hint">directory (tenant) ID</span></label><input type="text" id="tenantId" autocomplete="off" spellcheck="false"></div>
+    <div><label for="clientId">Client ID <span class="hint">application (client) ID of the app registration</span></label><input type="text" id="clientId" autocomplete="off" spellcheck="false"></div>
+  </div>
+  <p class="hint">Stored only in this browser (local storage). App registration: platform <strong>Single-page application</strong>, redirect URI <code id="redirectShow"></code>,
+    delegated permission <code>DeviceManagementScripts.Read.All</code> with admin consent. Setup steps: Toolbox README.</p>
+  <div class="actions">
+    <button class="primary" id="signIn">Sign in</button>
+    <button id="signOut" class="hidden">Sign out</button>
+    <button id="demo">Show sample data</button>
+    <span class="who" id="who"></span>
+  </div>
+  <div class="msg" id="setupMsg"></div>
+</fieldset>
+
+<fieldset id="pickBox" class="hidden">
+  <legend>2. Remediation</legend>
+  <div class="row">
+    <div style="grid-column: span 2"><label for="pkg">Script package</label><select id="pkg"></select></div>
+  </div>
+  <div class="actions">
+    <button class="primary" id="load">Load results</button>
+    <button id="reloadPkgs">Refresh list</button>
+  </div>
+  <div class="msg" id="pickMsg"></div>
+</fieldset>
+
+<fieldset id="resBox" class="hidden">
+  <legend id="resTitle">3. Results</legend>
+  <div class="tiles" id="tiles"></div>
+  <div class="row">
+    <div><label for="q">Search <span class="hint">device, user, output, error</span></label><input type="text" id="q" autocomplete="off" spellcheck="false"></div>
+    <div><label for="fDet">Detection</label><select id="fDet"></select></div>
+    <div><label for="fRem">Remediation</label><select id="fRem"></select></div>
+    <div><label for="fOut">Output</label><select id="fOut"><option value="pre">Before remediation</option><option value="post">After remediation</option></select></div>
+  </div>
+  <p class="hint">Column filters: text = contains, <code>&gt;5</code> / <code>&lt;10</code> = number, <code>*</code> = has a value, <code>!</code> = empty. Click a red tile to show only devices with that finding. Click a column head to sort.</p>
+  <div class="actions" style="margin-top:4px">
+    <button id="clear">Clear filters</button>
+    <button id="csv">Export CSV</button>
+    <span class="msg" id="count"></span>
+  </div>
+  <div class="tbl"><table class="res" id="res"></table></div>
+  <p class="hint">Graph: <code>GET beta/deviceManagement/deviceHealthScripts/{id}/deviceRunStates</code> with <code>$expand=managedDevice</code>, all pages.
+    Detection <code>fail</code> = the detection script found an issue (exit 1, "With issues"). States and properties:
+    <a href="https://learn.microsoft.com/graph/api/resources/intune-devices-devicehealthscriptdevicestate?view=graph-rest-beta">deviceHealthScriptDeviceState</a> (beta, may change).
+    The device status can lag a few minutes behind the overview in the admin center.</p>
+</fieldset>
+
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@azure/msal-browser@4.13.0/lib/msal-browser.min.js"></script>
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var GRAPH = 'https://graph.microsoft.com/';
+  var SCOPES = ['DeviceManagementScripts.Read.All'];
+  var redirectUri = location.origin + location.pathname;
+  var pca = null, account = null;
+  var rows = [], keys = [], findKeys = {}, colFilter = {}, findFilter = null, sortCol = null, sortDir = 1, pkgName = '';
+
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function setMsg(el, text, kind) { el.textContent = text || ''; el.className = 'msg' + (kind ? ' ' + kind : ''); }
+  function fmt(s) { if (!s || String(s).indexOf('0001-') === 0) return ''; var d = new Date(s); return isNaN(d) ? s : d.toLocaleString(); }
+  function store(k, v) { try { localStorage.setItem('rrv.' + k, v); } catch (e) {} }
+  function load(k) { try { return localStorage.getItem('rrv.' + k) || ''; } catch (e) { return ''; } }
+  function isGuid(s) { return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s); }
+  function show(id, on) { $(id).classList.toggle('hidden', !on); }
+
+  $('redirectShow').textContent = redirectUri;
+  $('tenantId').value = load('tenantId');
+  $('clientId').value = load('clientId');
+
+  // ---------- sign-in ----------
+  async function init() {
+    var tenantId = $('tenantId').value.trim(), clientId = $('clientId').value.trim();
+    if (!isGuid(tenantId) || !isGuid(clientId)) return false;
+    pca = await msal.createStandardPublicClientApplication({
+      auth: { clientId: clientId, authority: 'https://login.microsoftonline.com/' + tenantId, redirectUri: redirectUri },
+      cache: { cacheLocation: 'sessionStorage' }
+    });
+    var res = await pca.handleRedirectPromise();
+    account = (res && res.account) || pca.getAllAccounts()[0] || null;
+    if (account) { pca.setActiveAccount(account); signedIn(); }
+    return true;
+  }
+  function signedIn() {
+    show('signIn', false); show('signOut', true); show('pickBox', true);
+    $('who').textContent = 'Signed in as ' + account.username;
+    $('tenantId').disabled = $('clientId').disabled = true;
+    loadPackages();
+  }
+  async function token() {
+    try { return (await pca.acquireTokenSilent({ scopes: SCOPES, account: account })).accessToken; }
+    catch (e) { if (e instanceof msal.InteractionRequiredAuthError) { await pca.acquireTokenRedirect({ scopes: SCOPES, account: account }); } throw e; }
+  }
+  async function graphGet(url) {
+    var r = await fetch(url.indexOf('https://') === 0 ? url : GRAPH + url, { headers: { Authorization: 'Bearer ' + await token() } });
+    var res = null; try { res = await r.json(); } catch (e) {}
+    if (!r.ok) { var err = new Error(res && res.error ? res.error.code + ': ' + res.error.message : 'HTTP ' + r.status); err.status = r.status; throw err; }
+    return res;
+  }
+  async function graphAll(url, progress) {
+    var out = [], next = url;
+    while (next) { var r = await graphGet(next); out = out.concat(r.value || []); if (progress) progress(out.length); next = r['@odata.nextLink']; }
+    return out;
+  }
+
+  $('signIn').addEventListener('click', async function () {
+    var tenantId = $('tenantId').value.trim(), clientId = $('clientId').value.trim();
+    if (!isGuid(tenantId) || !isGuid(clientId)) { setMsg($('setupMsg'), 'Enter tenant ID and client ID (GUIDs).', 'err'); return; }
+    store('tenantId', tenantId); store('clientId', clientId);
+    try { if (!pca) await init(); if (!account) await pca.loginRedirect({ scopes: SCOPES }); }
+    catch (e) { setMsg($('setupMsg'), e.message, 'err'); }
+  });
+  $('signOut').addEventListener('click', function () { pca.logoutRedirect({ account: account, postLogoutRedirectUri: redirectUri }); });
+
+  // ---------- packages ----------
+  async function loadPackages() {
+    setMsg($('pickMsg'), 'Loading script packages …');
+    try {
+      var list = await graphAll('beta/deviceManagement/deviceHealthScripts?$select=id,displayName,publisher,lastModifiedDateTime');
+      list.sort(function (a, b) { return String(a.displayName).localeCompare(String(b.displayName)); });
+      $('pkg').innerHTML = list.map(function (p) { return '<option value="' + esc(p.id) + '">' + esc(p.displayName) + (p.publisher ? ' – ' + esc(p.publisher) : '') + '</option>'; }).join('');
+      var last = load('pkg'); if (last) $('pkg').value = last;
+      setMsg($('pickMsg'), list.length + ' script package(s). Microsoft-published packages are included.');
+    } catch (e) { setMsg($('pickMsg'), e.message + (e.status === 403 ? ' – needs DeviceManagementScripts.Read.All and an Intune role that can read remediations.' : ''), 'err'); }
+  }
+  $('reloadPkgs').addEventListener('click', loadPackages);
+
+  $('load').addEventListener('click', async function () {
+    var id = $('pkg').value; if (!id) return;
+    store('pkg', id); pkgName = $('pkg').options[$('pkg').selectedIndex].text;
+    var sel = '$select=id,detectionState,remediationState,lastStateUpdateDateTime,expectedStateUpdateDateTime,lastSyncDateTime,preRemediationDetectionScriptOutput,preRemediationDetectionScriptError,remediationScriptError,postRemediationDetectionScriptOutput,postRemediationDetectionScriptError';
+    var base = 'beta/deviceManagement/deviceHealthScripts/' + encodeURIComponent(id) + '/deviceRunStates?' + sel;
+    var prog = function (n) { setMsg($('pickMsg'), 'Loading … ' + n + ' device(s)'); };
+    try {
+      var data;
+      try { data = await graphAll(base + '&$expand=managedDevice($select=deviceName,userPrincipalName,osVersion)', prog); }
+      catch (e) { if (e.status !== 400) throw e; data = await graphAll(base + '&$expand=managedDevice($select=deviceName)', prog); }
+      setMsg($('pickMsg'), data.length + ' device(s) loaded.', 'ok');
+      useData(data);
+    } catch (e) { setMsg($('pickMsg'), e.message + (e.status === 403 ? ' – needs DeviceManagementScripts.Read.All.' : ''), 'err'); }
+  });
+
+  // ---------- parse key=value ----------
+  function parseOut(s) {
+    var res = { kv: {}, finds: {} };
+    if (!s) return res;
+    s = String(s).trim();
+    var issues = '', facts = s;
+    var m = /^(ISSUES?|ISSUE:|Issue:)\s*(.*)$/i.exec(s);
+    var pipe = s.indexOf(' | ');
+    if (m) { var rest = m[2]; var p2 = rest.indexOf(' | '); issues = p2 >= 0 ? rest.slice(0, p2) : rest; facts = p2 >= 0 ? rest.slice(p2 + 3) : ''; }
+    else if (/^OK\b/.test(s)) { facts = pipe >= 0 ? s.slice(pipe + 3) : ''; }
+    function eat(part, isFind) {
+      part.split(/\s*;\s*/).forEach(function (t) {
+        t = t.trim(); if (!t) return;
+        var i = t.search(/[=<>]/);
+        var k = i > 0 ? t.slice(0, i).trim() : t, v = i > 0 ? t.slice(i + (t[i] === '=' ? 1 : 0)).trim() : 'yes';
+        if (!/^[A-Za-z][\w.\-]{0,40}$/.test(k)) return;
+        if (!isFind && res.finds[k]) return;
+        res.kv[k] = v; if (isFind) res.finds[k] = true;
+      });
+    }
+    eat(issues, true); eat(facts, false);
+    return res;
+  }
+
+  function useData(data) {
+    rows = data.map(function (d) {
+      var md = d.managedDevice || {};
+      return { device: md.deviceName || '', user: md.userPrincipalName || '', os: md.osVersion || '', det: d.detectionState || '', rem: d.remediationState || '',
+        last: d.lastStateUpdateDateTime, next: d.expectedStateUpdateDateTime, sync: d.lastSyncDateTime,
+        pre: d.preRemediationDetectionScriptOutput || '', preErr: d.preRemediationDetectionScriptError || '', remErr: d.remediationScriptError || '',
+        post: d.postRemediationDetectionScriptOutput || '', postErr: d.postRemediationDetectionScriptError || '' };
+    });
+    colFilter = {}; findFilter = null; sortCol = null;
+    fillSelect('fDet', 'det'); fillSelect('fRem', 'rem');
+    parseAll();
+    $('resTitle').textContent = '3. Results – ' + pkgName;
+    show('resBox', true); render();
+  }
+  function fillSelect(id, f) {
+    var vals = {}; rows.forEach(function (r) { vals[r[f]] = (vals[r[f]] || 0) + 1; });
+    $(id).innerHTML = '<option value="">All</option>' + Object.keys(vals).sort().map(function (v) { return '<option value="' + esc(v) + '">' + esc(v || '(none)') + ' (' + vals[v] + ')</option>'; }).join('');
+  }
+  function parseAll() {
+    var which = $('fOut').value, seen = {}; findKeys = {};
+    rows.forEach(function (r) {
+      var p = parseOut(r[which]); r.kv = p.kv; r.finds = p.finds;
+      Object.keys(p.kv).forEach(function (k) { seen[k] = (seen[k] || 0) + 1; });
+      Object.keys(p.finds).forEach(function (k) { findKeys[k] = (findKeys[k] || 0) + 1; });
+    });
+    keys = Object.keys(seen).sort(function (a, b) { return (findKeys[b] || 0) - (findKeys[a] || 0) || a.localeCompare(b); }).slice(0, 25);
+  }
+
+  // ---------- filter, render ----------
+  function matchCol(val, f) {
+    f = f.trim(); if (!f) return true; val = val == null ? '' : String(val);
+    if (f === '*') return val !== ''; if (f === '!') return val === '';
+    var m = /^([<>]=?)\s*(-?\d+(?:\.\d+)?)$/.exec(f);
+    if (m) { var n = parseFloat(val); if (isNaN(n)) return false; var x = parseFloat(m[2]);
+      return m[1] === '>' ? n > x : m[1] === '<' ? n < x : m[1] === '>=' ? n >= x : n <= x; }
+    return val.toLowerCase().indexOf(f.toLowerCase()) >= 0;
+  }
+  function cols() {
+    var out = $('fOut').value;
+    var c = [{ id: 'device', h: 'Device' }, { id: 'user', h: 'User' }, { id: 'det', h: 'Detection', pill: 1 }, { id: 'rem', h: 'Remediation', pill: 1 }, { id: 'last', h: 'Last run', date: 1 }];
+    keys.forEach(function (k) { c.push({ id: 'kv:' + k, h: k, kv: k }); });
+    c.push({ id: out, h: out === 'pre' ? 'Output before' : 'Output after', out: 1 });
+    c.push({ id: 'err', h: 'Errors', out: 1 });
+    c.push({ id: 'next', h: 'Next run', date: 1 });
+    return c;
+  }
+  function val(r, c) {
+    if (c.kv) return r.kv[c.kv];
+    if (c.id === 'err') return [r.preErr, r.remErr, r.postErr].filter(Boolean).join(' / ');
+    return r[c.id];
+  }
+  function filtered() {
+    var q = $('q').value.trim().toLowerCase(), det = $('fDet').value, rem = $('fRem').value, cs = cols();
+    var out = rows.filter(function (r) {
+      if (det && r.det !== det) return false;
+      if (rem && r.rem !== rem) return false;
+      if (findFilter && !r.finds[findFilter]) return false;
+      if (q && [r.device, r.user, r.pre, r.post, r.preErr, r.remErr, r.postErr].join(' ').toLowerCase().indexOf(q) < 0) return false;
+      for (var i = 0; i < cs.length; i++) { var f = colFilter[cs[i].id]; if (f && !matchCol(cs[i].date ? fmt(val(r, cs[i])) : val(r, cs[i]), f)) return false; }
+      return true;
+    });
+    if (sortCol) {
+      var c = cs.filter(function (x) { return x.id === sortCol; })[0];
+      if (c) out.sort(function (a, b) {
+        var x = val(a, c), y = val(b, c), nx = parseFloat(x), ny = parseFloat(y);
+        if (!isNaN(nx) && !isNaN(ny) && !c.date) return (nx - ny) * sortDir;
+        return String(x == null ? '' : x).localeCompare(String(y == null ? '' : y)) * sortDir;
+      });
+    }
+    return out;
+  }
+  function tiles() {
+    var cnt = function (f) { return rows.filter(f).length; };
+    var t = [{ k: 'all', n: rows.length, l: 'devices', cls: 'state' },
+             { k: 'with', n: cnt(function (r) { return r.det === 'fail'; }), l: 'with issues', cls: 'state' },
+             { k: 'without', n: cnt(function (r) { return r.det === 'success'; }), l: 'without issues', cls: 'state' },
+             { k: 'err', n: cnt(function (r) { return r.det === 'scriptError' || r.rem === 'scriptError' || r.rem === 'remediationFailed'; }), l: 'script errors / failed', cls: 'state' }];
+    Object.keys(findKeys).sort(function (a, b) { return findKeys[b] - findKeys[a]; }).forEach(function (k) { t.push({ k: 'f:' + k, n: findKeys[k], l: k, cls: 'find' }); });
+    $('tiles').innerHTML = t.map(function (x) {
+      var on = x.k === 'f:' + findFilter;
+      return '<button type="button" class="tile ' + x.cls + (on ? ' on' : '') + '" data-tile="' + esc(x.k) + '"><b>' + x.n + '</b><span>' + esc(x.l) + '</span></button>';
+    }).join('');
+  }
+  function render() {
+    tiles();
+    var cs = cols(), list = filtered();
+    var head = '<thead><tr>' + cs.map(function (c) { return '<th data-sort="' + esc(c.id) + '">' + esc(c.h) + (sortCol === c.id ? (sortDir > 0 ? ' ▲' : ' ▼') : '') + '</th>'; }).join('') + '</tr>' +
+      '<tr class="filters">' + cs.map(function (c) { return '<th><input type="text" data-cf="' + esc(c.id) + '" value="' + esc(colFilter[c.id] || '') + '" spellcheck="false"></th>'; }).join('') + '</tr></thead>';
+    var body = '<tbody>' + list.slice(0, 2000).map(function (r) {
+      return '<tr>' + cs.map(function (c) {
+        var v = val(r, c);
+        if (c.pill) return '<td><span class="pill ' + esc(v) + '">' + esc(v) + '</span></td>';
+        if (c.date) return '<td>' + esc(fmt(v)) + '</td>';
+        if (c.kv) return '<td class="k' + (r.finds[c.kv] ? ' f' : '') + '">' + esc(v == null ? '' : v) + '</td>';
+        if (c.out) return '<td class="out">' + esc(v) + '</td>';
+        return '<td>' + esc(v) + '</td>';
+      }).join('') + '</tr>';
+    }).join('') + '</tbody>';
+    var active = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.cf : null;
+    $('res').innerHTML = head + body;
+    if (active) { var el = $('res').querySelector('input[data-cf="' + active + '"]'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }
+    setMsg($('count'), list.length + ' of ' + rows.length + ' device(s)' + (list.length > 2000 ? ' – showing the first 2,000, export CSV for all' : ''));
+  }
+
+  $('res').addEventListener('input', function (e) { var id = e.target.dataset.cf; if (id == null) return; colFilter[id] = e.target.value; render(); });
+  $('res').addEventListener('click', function (e) { var th = e.target.closest('th[data-sort]'); if (!th) return; var id = th.dataset.sort; sortDir = sortCol === id ? -sortDir : 1; sortCol = id; render(); });
+  $('tiles').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-tile]'); if (!b) return; var k = b.dataset.tile;
+    findFilter = null; $('fDet').value = ''; $('fRem').value = '';
+    if (k === 'with') $('fDet').value = 'fail';
+    else if (k === 'without') $('fDet').value = 'success';
+    else if (k === 'err') { colFilter.err = '*'; }
+    else if (k.indexOf('f:') === 0) findFilter = k.slice(2);
+    render();
+  });
+  ['q', 'fDet', 'fRem'].forEach(function (id) { $(id).addEventListener('input', render); });
+  $('fOut').addEventListener('change', function () { parseAll(); colFilter = {}; render(); });
+  $('clear').addEventListener('click', function () { colFilter = {}; findFilter = null; $('q').value = ''; $('fDet').value = ''; $('fRem').value = ''; render(); });
+
+  $('csv').addEventListener('click', function () {
+    var cs = cols(), list = filtered();
+    var q = function (s) { s = s == null ? '' : String(s); return /[";\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+    var lines = [cs.map(function (c) { return q(c.h); }).join(';')].concat(list.map(function (r) {
+      return cs.map(function (c) { var v = val(r, c); return q(c.date ? (v || '') : v); }).join(';');
+    }));
+    var blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    var a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+    a.download = 'RemediationResults_' + (pkgName.replace(/[^A-Za-z0-9._-]/g, '') || 'export') + '_' + new Date().toISOString().slice(0, 10) + '.csv';
+    document.body.appendChild(a); a.click(); a.remove();
+  });
+
+  // ---------- sample data ----------
+  $('demo').addEventListener('click', function () {
+    var now = Date.now(), h = 3600e3, d = [];
+    var samples = [
+      ['fail', 'skipped', 'ISSUES LowDisk=6%; Win32Err=1[1a2b3c4d:0x87D1041C] | IME=1.93.102.0; MdmErr24h=0'],
+      ['fail', 'skipped', 'ISSUES IME=Stopped | IME=1.92.110.0; FreeC=41%; MdmErr24h=2'],
+      ['success', 'skipped', 'OK | IME=1.93.102.0; FreeC=55%; MdmErr24h=0'],
+      ['success', 'skipped', 'OK | IME=1.93.102.0; FreeC=38%; MdmErr24h=0'],
+      ['fail', 'skipped', 'ISSUES MdmErr24h=14 | IME=1.93.102.0; FreeC=22%'],
+      ['scriptError', 'skipped', ''],
+      ['fail', 'skipped', 'ISSUES Win32Err=2[5e6f7a8b:0x80070643,9c0d1e2f:0x87D1041C] | IME=1.93.102.0; FreeC=17%; MdmErr24h=0'],
+      ['pending', 'unknown', '']
+    ];
+    for (var i = 0; i < 24; i++) {
+      var s = samples[i % samples.length];
+      d.push({ detectionState: s[0], remediationState: s[1], lastStateUpdateDateTime: new Date(now - (i + 1) * h).toISOString(),
+        expectedStateUpdateDateTime: new Date(now + (24 - i) * h).toISOString(), lastSyncDateTime: new Date(now - i * h / 2).toISOString(),
+        preRemediationDetectionScriptOutput: s[2], preRemediationDetectionScriptError: s[0] === 'scriptError' ? 'Access is denied.' : '',
+        remediationScriptError: '', postRemediationDetectionScriptOutput: '', postRemediationDetectionScriptError: '',
+        managedDevice: { deviceName: 'CL' + (3 + i % 2) + '-student' + (i + 1), userPrincipalName: 'etc' + (i + 1) + '@contoso.com', osVersion: '10.0.26200' } });
+    }
+    pkgName = 'Sample data (etcX-Sensor)';
+    useData(d);
+    setMsg($('setupMsg'), 'Sample data – no sign-in, nothing loaded from Graph.', 'ok');
+  });
+
+  // ---------- start ----------
+  if (typeof msal === 'undefined') { setMsg($('setupMsg'), 'The sign-in library could not be loaded (cdn.jsdelivr.net blocked?). Sample data still works.', 'err'); return; }
+  init().catch(function (e) { setMsg($('setupMsg'), e.message, 'err'); });
+})();
+</script>
+{% endraw %}
