@@ -41,7 +41,7 @@ Open Graph Explorer (`https://aka.ms/ge`) and sign in with your user `etcX`. The
    https://graph.microsoft.com/v1.0/devices?$filter=displayName eq 'CL3-yourname'&$select=id,deviceId,trustType,accountEnabled,registrationDateTime
    ```
 
-4. Method **GET** – all groups CL3 is a member of, including nested groups. Use the Entra object ID from step 2:
+4. Method **GET** – all groups CL3 is a member of, including nested groups. Use the Entra object ID you noted above:
 
    ```text
    https://graph.microsoft.com/v1.0/devices/{Entra object id}/transitiveMemberOf?$select=displayName
@@ -51,7 +51,7 @@ Open Graph Explorer (`https://aka.ms/ge`) and sign in with your user `etcX`. The
 
 ### Part B – What Intune knows about the app, the remediation and the enrollment
 
-5. Method **POST** – install state of `etcX-CMTrace` on every device, with the hex error code. Use the app ID from Lab 5.1 step 3. URL:
+5. Method **POST** – install state of `etcX-CMTrace` on every device, with the hex error code. Use the app ID from Lab 5.1 – the GUID at the end of the app's URL in the admin center. URL:
 
    ```text
    https://graph.microsoft.com/beta/deviceManagement/reports/retrieveDeviceAppInstallationStatusReport
@@ -99,7 +99,7 @@ Open Graph Explorer (`https://aka.ms/ge`) and sign in with your user `etcX`. The
    https://graph.microsoft.com/v1.0/deviceManagement/managedDevices/{id}/syncDevice
    ```
 
-10. Method **GET** – the remote actions sent to CL3 and their state. Run it a minute after step 9:
+10. Method **GET** – the remote actions sent to CL3 and their state. Run it a minute after the sync:
 
     ```text
     https://graph.microsoft.com/beta/deviceManagement/managedDevices/{id}?$select=deviceName,lastSyncDateTime,deviceActionResults

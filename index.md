@@ -32,7 +32,7 @@ App deployment and the Intune Management Extension, scripts and remediations, co
 | 7.1 | [Trace a compliance block](Instructions/Labs/LAB_07_1_trace-a-compliance-block.html) | 30 min |
 | 8.1 | [Windows Hello and cloud Kerberos](Instructions/Labs/LAB_08_1_windows-hello-and-cloud-kerberos.html) | 10 min |
 | 11.1 | [Script your triage](Instructions/Labs/LAB_11_1_script-your-triage.html) (draft) | 45 min |
-| 11.2 | [Build a client health sensor](Instructions/Labs/LAB_11_2_build-a-client-health-sensor.html) (draft) | 40 min |
+| 11.2 | [Build a client health sensor](Instructions/Labs/LAB_11_2_build-a-client-health-sensor.html) (draft) | 35 min |
 | 11.3 | [Troubleshoot with Microsoft Graph](Instructions/Labs/LAB_11_3_troubleshoot-with-microsoft-graph.html) (draft, optional) | 30 min |
 | 11.4 | [Final case: partner breaks, you fix](Instructions/Labs/LAB_11_4_final-case-partner-breaks-you-fix.html) (draft, if time permits) | 30 min |
 
