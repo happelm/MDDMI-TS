@@ -1,17 +1,19 @@
 ---
-title: 'Lab 10.2 – Partner breaks, you fix'
+title: 'Lab 11.4 – Final case: partner breaks, you fix'
+redirect_from:
+  - /Instructions/Labs/LAB_10_2_partner-breaks-you-fix.html
 lab:
-    title: 'Lab 10.2 – Partner breaks, you fix'
+    title: 'Lab 11.4 – Final case: partner breaks, you fix'
     module: 'Day 2 – Apps, protect, support'
 ---
 
-# Lab 10.2 – Partner breaks, you fix
+# Lab 11.4 – Final case: partner breaks, you fix
 
 **Estimated time:** 30 minutes – if time permits
 
 > **Draft:** This lab is new and its scenarios are still being tested. If a step behaves differently, tell the trainer.
 
-**Goal:** Find a fault you do not know – with the method of this course: scope first, five layers, compare with your known-good CL3.
+**Goal:** Find a fault you do not know – with the method of this course: scope first, five layers, compare with your known-good CL3. Use the toolbox from Lab 11.1 where it saves you time.
 
 **Starting point:** You work in pairs, A and B. Each of you draws a scenario card from the trainer. Your card describes one Intune object with exactly one wrong setting. You build it for your partner's CL3 – your partner builds one for yours. You do not tell your partner what is on your card.
 
@@ -36,6 +38,8 @@ lab:
 <summary>Hint 1 – where to start</summary>
 
 Find `etcX-Case` of your partner in the Intune admin center (you can read every object). The object type tells you which IME log to open – see the log map in the [Appendix](../Appendix.html#log-map).
+
+Run `Invoke-IntuneTriage.ps1` from Lab 11.1 on CL3 first: the findings and the Win32 app table often name the broken object and its error code before you open a log.
 
 </details>
 

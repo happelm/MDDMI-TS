@@ -1,6 +1,8 @@
 title: MDDMI-TS Lab Instructions
 description: Troubleshooting Microsoft Intune – lab instructions
 theme: jekyll-theme-primer
+plugins:
+  - jekyll-redirect-from
 markdown: kramdown
 kramdown:
   input: GFM

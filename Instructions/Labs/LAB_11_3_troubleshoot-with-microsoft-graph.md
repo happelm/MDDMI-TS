@@ -1,19 +1,23 @@
 ---
-title: 'Lab 10.1 – Troubleshoot with Microsoft Graph'
+title: 'Lab 11.3 – Troubleshoot with Microsoft Graph'
+redirect_from:
+  - /Instructions/Labs/LAB_10_1_troubleshoot-with-microsoft-graph.html
 lab:
-    title: 'Lab 10.1 – Troubleshoot with Microsoft Graph'
+    title: 'Lab 11.3 – Troubleshoot with Microsoft Graph'
     module: 'Day 2 – Apps, protect, support'
 ---
 
-# Lab 10.1 – Troubleshoot with Microsoft Graph
+# Lab 11.3 – Troubleshoot with Microsoft Graph
 
-**Estimated time:** 30 minutes
+**Estimated time:** 30 minutes – optional
 
-**Goal:** Answer the first questions of a support case for CL3 in Graph Explorer – which device, which objects, which groups, which policies, what changed – and sync the device.
+> **Draft:** Parts B and C are new and have not been run in this environment yet. If a step behaves differently, tell the trainer.
 
-**Why:** The Intune admin center spreads these answers over many pages, and some it does not show at all: the Entra object behind a device, nested group memberships, every change of the day in one list. Graph returns them in one call each – and a call you built once becomes a script.
+**Goal:** Answer the service-side questions of a support ticket for CL3 in Graph Explorer – which device and which objects, what Intune knows about the app, the remediation and the enrollment, which remote action arrived, and what changed.
 
-Open Graph Explorer (`https://aka.ms/ge`) and sign in with your user `etcX`. The method (GET, POST, …) is a drop-down left of the URL box: set it there, clear the URL box and paste only the URL from the code blocks below. Replace the values in `{braces}`.
+**Why:** You know Graph Explorer and the script pattern from MDDMI-Adv. This lab is not about Graph, it is about the questions of a ticket that the admin center answers slowly or not at all: leftover Entra objects, the hex error code of an app per device, the output of the last remediation run and when the next one is due, enrollment failures of a user, the state of a remote action.
+
+Open Graph Explorer (`https://aka.ms/ge`) and sign in with your user `etcX`. The method (GET, POST, …) is a drop-down left of the URL box: set it there, clear the URL box and paste only the URL from the code blocks below. Replace the values in `{braces}`. Switch the version drop-down to **beta** where the URL starts with `/beta`.
 
 ### Part A – Which device, which objects
 
@@ -37,8 +41,6 @@ Open Graph Explorer (`https://aka.ms/ge`) and sign in with your user `etcX`. The
    https://graph.microsoft.com/v1.0/devices?$filter=displayName eq 'CL3-yourname'&$select=id,deviceId,trustType,accountEnabled,registrationDateTime
    ```
 
-### Part B – Why is something applied, or not
-
 4. Method **GET** – all groups CL3 is a member of, including nested groups. Use the Entra object ID from step 2:
 
    ```text
@@ -47,46 +49,85 @@ Open Graph Explorer (`https://aka.ms/ge`) and sign in with your user `etcX`. The
 
    Is `studentXdevices` in the list? A policy or app assigned to a group that is missing here never reaches the device.
 
-5. Method **GET** – compliance state per compliance policy:
+### Part B – What Intune knows about the app, the remediation and the enrollment
+
+5. Method **POST** – install state of `etcX-CMTrace` on every device, with the hex error code. Use the app ID from Lab 5.1 step 3. URL:
 
    ```text
-   https://graph.microsoft.com/v1.0/deviceManagement/managedDevices/{id}/deviceCompliancePolicyStates
+   https://graph.microsoft.com/beta/deviceManagement/reports/retrieveDeviceAppInstallationStatusReport
    ```
 
-6. Method **GET** – state per configuration profile:
+   Request body:
+
+   ```json
+   {
+     "filter": "(ApplicationId eq '{app id}')",
+     "select": ["DeviceName", "UserPrincipalName", "InstallState", "InstallStateDetail", "HexErrorCode", "LastModifiedDateTime"],
+     "top": 50
+   }
+   ```
+
+   The response has a `Schema` (column names) and `Values` (one array per device). Find the row of `CL3-yourname`. A failed install shows the same `HexErrorCode` as `Get-Win32AppState.ps1` in Lab 11.1 – the service view and the device view of one error.
+
+6. Method **GET** – find the ID of your remediation `etcX-Reg` from Lab 6.1 (and `etcX-Sensor` from Lab 11.2, if you built it):
 
    ```text
-   https://graph.microsoft.com/v1.0/deviceManagement/managedDevices/{id}/deviceConfigurationStates
+   https://graph.microsoft.com/beta/deviceManagement/deviceHealthScripts?$filter=startswith(displayName,'etcX-')&$select=id,displayName
    ```
 
-   Compare with the Intune admin center → Devices → `CL3-yourname` → Device configuration. Which profiles are missing in the Graph result, and which ones show up twice?
-
-### Part C – What changed, and act
-
-7. Method **GET** – every change to apps since this morning: who, when, which object. Replace the date with today:
+7. Method **GET** – the last run of that remediation on every device: detection and remediation state, the output before and after, errors, and when the next run is expected:
 
    ```text
-   https://graph.microsoft.com/v1.0/deviceManagement/auditEvents?$filter=activityDateTime ge 2026-10-16T00:00:00Z and componentName eq 'MobileApp'&$select=activityDateTime,activityType,actor,resources&$top=20
+   https://graph.microsoft.com/beta/deviceManagement/deviceHealthScripts/{remediation id}/deviceRunStates?$select=detectionState,remediationState,lastStateUpdateDateTime,expectedStateUpdateDateTime,preRemediationDetectionScriptOutput,postRemediationDetectionScriptOutput,remediationScriptError&$expand=managedDevice($select=deviceName)
    ```
 
-   Run it again with `componentName eq 'DeviceConfiguration'` and `componentName eq 'ManagedDevices'`. Find your own changes from Lab 5.1 and 6.1.
+   `expectedStateUpdateDateTime` answers the helpdesk question "when does it run again?". The per-device status can lag behind the overview in the admin center by a few minutes.
 
-8. Method **POST**, request body empty – sync CL3, then run step 1 again a few minutes later and compare `lastSyncDateTime`:
+8. Method **GET** – enrollment failures in the tenant, with category and reason:
+
+   ```text
+   https://graph.microsoft.com/v1.0/deviceManagement/troubleshootingEvents
+   ```
+
+   An empty list is a good result. For a real ticket, look for the `userId` of the user and read `failureCategory` and `failureReason`.
+
+### Part C – Act, check that it arrived, and what changed
+
+9. Method **POST**, request body empty – sync CL3:
 
    ```text
    https://graph.microsoft.com/v1.0/deviceManagement/managedDevices/{id}/syncDevice
    ```
 
+10. Method **GET** – the remote actions sent to CL3 and their state. Run it a minute after step 9:
+
+    ```text
+    https://graph.microsoft.com/beta/deviceManagement/managedDevices/{id}?$select=deviceName,lastSyncDateTime,deviceActionResults
+    ```
+
+    Each entry has `actionName`, `actionState` and the start and update time – the answer to "did my wipe, sync or remote action reach the device?".
+
+11. Method **GET** – every change to apps since this morning: who, when, which object. Replace the date with today:
+
+    ```text
+    https://graph.microsoft.com/v1.0/deviceManagement/auditEvents?$filter=activityDateTime ge 2026-12-14T00:00:00Z and componentName eq 'MobileApp'&$select=activityDateTime,activityType,actor,resources&$top=20
+    ```
+
+    Run it again with `componentName eq 'DeviceConfiguration'`. Find your own changes from Labs 5.1 and 6.1.
+
 ### Checkpoint
 
 - [ ] Intune device ID, device ID and Entra object ID of CL3 noted – three different IDs
 - [ ] Number of Entra objects named `CL3-yourname` checked
-- [ ] `studentXdevices` found in the group list of CL3
+- [ ] Install state and `HexErrorCode` of `etcX-CMTrace` on CL3 read from the report
+- [ ] Output of the last `etcX-Reg` run on CL3 and the next expected run read from `deviceRunStates`
+- [ ] Your sync found in `deviceActionResults` or `lastSyncDateTime` updated
 - [ ] Your own changes from today found in the audit events
-- [ ] Sync triggered through Graph, `lastSyncDateTime` updated
 
-**Note:** In Graph Explorer, **Code snippets** next to the response shows the PowerShell command for the same request – the step from a query to a script.
+**Note:** In Graph Explorer, **Code snippets** next to the response shows the PowerShell command for the same request – the step from a query to a script, as in MDDMI-Adv.
 
-**Note:** Graph Explorer asks for permissions when you sign in; in this tenant the trainer has granted them in advance. Your Intune role still decides what you see: the audit events need the permission to read audit data, and you only see the devices your role covers.
+**Note:** Graph Explorer asks for permissions when you sign in; in this tenant the trainer has granted them in advance. If a request returns 403, open **Modify permissions** and tell the trainer which permission is listed. Your Intune role still decides what you see: you only see the devices and objects your role covers.
 
 **Why three IDs:** Intune, Entra ID and the device each have their own: `id` in Intune, `deviceId` (written to the device at join or registration, shown by `dsregcmd /status`) and `id` in Entra ID. Support tools, logs and portals use different ones – mixing them up is a classic dead end.
+
+<!-- VERIFY (2026-12-12, checked with an app-only read in a test tenant): retrieveDeviceAppInstallationStatusReport, deviceRunStates with $expand, deviceActionResults with $select and troubleshootingEvents answered 200; not yet run as etcX in the training tenant (delegated permissions, role scope). Whether syncDevice shows up in deviceActionResults: not confirmed. -->
