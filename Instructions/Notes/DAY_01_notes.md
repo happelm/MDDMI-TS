@@ -1,0 +1,130 @@
+---
+title: 'Day 1 notes – Method, enroll, configure'
+---
+
+# Day 1 notes – Method, enroll, configure
+
+> Summary of what was covered on Day 1, with sources – not a transcript. Recommendations marked "trainer recommendation" are field experience, not Microsoft documentation. "Lab observation" means the trainer saw it in the training tenant. Links marked "community" point to non-Microsoft sources.
+
+## Key takeaways
+
+- Scope first: is it the service, how many are affected, then one user and one device. Only then open a log.
+- Five layers in a fixed order: identity → enrollment → authority → delivery → execution. Most time is lost by starting at layer 5.
+- This is not a break-and-fix course: you learn what a healthy device logs, so that a deviation stands out. Keep your Lab 2.1 baseline.
+- Join and enrollment are separate layers. The enrollment GUID ties registry, scheduled tasks and policy storage together.
+- RBAC has three gates: scope tags (see), role permissions (do), scope groups (assign). Never put All users or All devices into scope groups; unassigned policies skip the scope group check.
+- Sync status is a service view. The registry under `PolicyManager` is the truth on the device.
+- Never mix user and device groups in include and exclude. Removing a policy does not always revert the setting – it depends on the CSP.
+
+## 0. Kickoff and lab orientation
+
+- Shared training tenant: you are `etcX`, your groups are `studentXdevices` and `studentXusers`, every object you create starts with `etcX-`.
+- Your Intune roles let you read everything and change only objects with the Lab-Students scope tag. In Entra ID your roles reach only lab groups and lab devices.
+- Out of scope: Autopilot and ESP (own course), Windows Update and Autopatch, security baselines in depth.
+
+## 1. Troubleshooting method and service-side tools
+
+### Scope first
+
+| Question | Where |
+|---|---|
+| Is it the service? | Intune admin center → Tenant administration → Tenant status → Service health and message center |
+| How many are affected? | Deployment and device reports – one device, one group, the whole tenant |
+| Isolate one target | Troubleshooting + support → Troubleshoot → select a user |
+
+### Five layers
+
+| Layer | Question | First check |
+|---|---|---|
+| Identity | Joined the way you think? PRT? | `dsregcmd /status` |
+| Enrollment | In Intune – once? | MDM enrollment, device ID |
+| Authority | Who owns the setting? | Intune, co-management workload, Group Policy |
+| Delivery | Did it arrive? | Assignment, filter, sync, report |
+| Execution | Did it run correctly? | CSP result, IME logs, event log |
+
+### Service-side tools
+
+- **Troubleshooting + support:** one user, all signals – summary, devices, groups, policies, applications, app protection, updates, enrollment restrictions. The Diagnostics tab needs the Collect diagnostics permission.
+- **Tenant status:** tenant details, connector status, service health and message center.
+- **Help and support** in the admin center: find solutions, contact support, service requests (case history visible to all admins). Open a case early when the scope check points to the service.
+- **User-side logs:** Windows Settings → Accounts → Access work or school → Export your management log files (`C:\Users\Public\Documents\MDMDiagnostics`); Company Portal upload on Windows, iOS/iPadOS and Android. Mobile uploads create an incident ID – ask the user for it.
+- **Mobile:** iOS/iPadOS and Android keep no logs you can read on the device – start in Troubleshooting + support. Lab observation: the downloadable Company Portal log format is undocumented – a hint, not evidence.
+- **Log Analytics:** Reports → Diagnostics settings streams AuditLogs, OperationalLogs, DeviceComplianceOrg and IntuneDevices. KQL examples: noncompliant devices since when; who changed what (`IntuneAuditLogs`).
+- **Case study (field case, anonymized):** remediations on Cloud PCs ran only in the morning. The IME logs showed an agent shutdown by the system – the Cloud PCs were powered off outside active hours. The logs, not the documentation, told what happened.
+
+Sources: Learn – Use the troubleshooting pane · Tenant status · Get support · Send Intune log data to Azure Storage, Event Hubs or Log Analytics
+
+## 2. Reading Intune log files
+
+### Log map – Windows
+
+| Layer | Where to look |
+|---|---|
+| Identity | `dsregcmd /status` · Event Viewer → Microsoft → Windows → User Device Registration → Admin |
+| Enrollment | Settings → Accounts → Access work or school → Info · `HKLM\SOFTWARE\Microsoft\Enrollments` |
+| Delivery | Event Viewer → Microsoft → Windows → DeviceManagement-Enterprise-Diagnostics-Provider → Admin |
+| Execution – policies | `MDMDiagReport.html` · `HKLM\SOFTWARE\Microsoft\PolicyManager\current\device` |
+| Execution – apps, scripts | `C:\ProgramData\Microsoft\IntuneManagementExtension\Logs` |
+| On the wire | SyncML Viewer (community) |
+
+- The IME is installed only once a platform script, Win32 app, remediation or custom compliance policy targets the device or user.
+
+### Three ways to collect
+
+- **User:** Settings export (above).
+- **Admin:** Devices → device → **Collect diagnostics**. Arrives about 15 minutes after a sync, kept 28 days, up to 10 per device, corporate-owned Windows 10 1909 or later / Windows 11. Role Help Desk Operator or Remote tasks → Collect diagnostics. Device offline for 24 hours → the collection fails. Download under Monitor → Device diagnostics.
+- **Command line:** `mdmdiagnosticstool.exe -area "DeviceEnrollment;DeviceProvisioning;Autopilot" -zip "C:\Users\Public\Documents\MDMDiagReport.zip"` – contains `MDMDiagHtmlReport.html`, `MDMDiagReport.xml`, a registry dump and the MDM Admin event log. Available areas: `HKLM\SOFTWARE\Microsoft\MdmDiagnostics\Area`.
+- **App protection (iOS/iPadOS, Android):** Troubleshooting + support → user → Summary → tile **App protection** (not App protection policy) → Checked-in → Collect diagnostics. No MDM enrollment needed; Device diagnostics must be enabled in Tenant administration.
+
+Lab 2.1 built the known-good baseline of CL3.
+
+Sources: Learn – Diagnose MDM failures in Windows · Collect diagnostics from a Windows device · Intune management extension
+
+## 3. Registration, enrollment and RBAC
+
+### Enrollment – check in this order
+
+| Check | Where |
+|---|---|
+| License and MDM user scope | Entra admin center → Mobility (MDM) → Microsoft Intune (not Microsoft Intune Enrollment) |
+| Restrictions | Platform restrictions (personal devices), device limit |
+| Discovery and network | enterpriseenrollment CNAME, TLS inspection, required endpoints, client clock |
+| Co-existence | ConfigMgr agent, Group Policy auto-enrollment (user vs device credential) |
+| On the device | `dsregcmd /status`, `HKLM\SOFTWARE\Microsoft\Enrollments`, Task Scheduler → Microsoft → Windows → EnterpriseMgmt |
+
+- Event 75 = auto-enrollment succeeded, 76 = failed (documented for Group Policy auto-enrollment).
+- Errors you will see: `0x80180014` platform restriction blocks Windows; `0x8018002b` non-routable UPN suffix or MDM user scope None; `0x8018000a` already enrolled by another user; `0x8007064c` previously enrolled, cloned image or stale certificate.
+- Block personal Windows devices: MDM user scope All plus a platform restriction that blocks personally owned Windows. Entra join and Intune enrollment are linked – the rejected enrollment rolls back the join.
+- Conditional Access for join and enrollment (trainer recommendation): user action "Register or join devices" with MFA; app "Microsoft Intune Enrollment" with MFA **or** hybrid joined – an MFA-only policy breaks silent hybrid enrollment.
+- CL3 has two enrollment GUIDs – MDM and MMP-C – visible in Task Scheduler and under `Enrollments` (Lab 3.1).
+
+### RBAC – three gates, three traps
+
+| Gate | Question |
+|---|---|
+| 1 Scope tags | Can I see the object? |
+| 2 Role permissions | May I do this action? |
+| 3 Scope (groups) | May I target this group? – checked only when assigning |
+
+- **Trap 1:** scope groups contain All devices → a new policy for All devices lands everywhere; device scope tags are ignored at assignment.
+- **Trap 2:** a forgotten scope tag means Default. An unassigned policy skips gate 3 – every delegated admin with Default can edit or delete it; the author later assigns the modified policy.
+- **Trap 3:** two role assignments in the same permission category merge. **Scoped permissions** (Tenant administration → Roles → Settings, preview, one-time, cannot be undone) fixes trap 3, not trap 2.
+- Protect: real target groups, a scope tag on every policy and template, check the audit log before assigning a prepared policy.
+
+Field experience (trainer), tested in the training tenant. Sources: Learn – Diagnose MDM enrollment · Troubleshoot Windows enrollment errors · Role-based access control · Scope tags
+
+## 4. Policy processing and conflicts
+
+- **Check-in (Learn):** a new Windows device every 3 min for 15 min, then every 15 min for 2 hours, then about every 8 hours. Assigned, changed or removed policies notify online devices.
+- **Faster in 2026 (community, Rudy Ooms):** WNS fast lane, IC3 push for the IME, one sync wakes MDM and IME, hourly custom compliance, live sync status. Platform PowerShell scripts keep their timer unless a sync triggers them.
+- **Sync status window (community):** counters follow the processing engine, not the object type – Policies = everything Windows MDM processes (incl. MSI/LOB apps), Applications = what the IME was offered (offered ≠ installed), Scripts = remediations and custom compliance. A successful sync request proves only that it was accepted.
+- **Include and exclude:** exclude wins within the same group type. Mixing user and device groups across include and exclude is not supported. Use assignment filters instead of dynamic device groups as exclusions.
+- **Scope:** (User) settings write to HKCU, others to HKLM. A user-scope setting assigned to a device group applies to all users of the device; in both scopes, user scope wins.
+- **Conflicts:** configuration vs configuration = conflict, resolve by hand; compliance vs compliance and app protection vs app protection = most restrictive wins.
+- **Status:** Not applicable (edition, OS, filter), Conflict, Error (CSP rejected the value – MDM Admin event log), Removed assignment (CSP-dependent – some tattoo).
+- **On the device:** values per provider under `PolicyManager\providers\<GUID>\default\Device\<area>`, merged result under `PolicyManager\current\device`. The GUID is your enrollment GUID from Lab 3.1.
+- **Config Refresh** (DMClient CSP): reapplies MDM policies on its own, also offline – cadence default 90 minutes (30–1440), pause for troubleshooting up to 1440 minutes. Not stored under PolicyManager.
+
+Lab 4.1 traced one user and one device setting through SyncML Viewer into the registry.
+
+Sources: Learn – Troubleshoot device profiles · Assign device profiles · Filter device properties · Device scope vs user scope settings · DMClient CSP · community: Rudy Ooms (Patch My PC)
