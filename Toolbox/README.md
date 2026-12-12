@@ -29,7 +29,7 @@ Web pages in the lab guide – they sign in nowhere and send nothing.
 
 Once per tenant, by an admin who can grant consent:
 
-1. Entra admin center → Identity → Applications → App registrations → **New registration**: name `Intune remediation results`, accounts in this organizational directory only.
+1. Entra admin center → **App registrations** → **New registration**: name `Intune remediation results`, accounts in this organizational directory only.
 2. Redirect URI: platform **Single-page application**, `https://happelm.github.io/MDDMI-TS/Toolbox/Builders/remediation-results.html`.
 3. API permissions → Microsoft Graph → **Delegated** → `DeviceManagementScripts.Read.All` → **Grant admin consent**.
 4. Give the users the **Directory (tenant) ID** and the **Application (client) ID**. The page stores both only in their browser.
