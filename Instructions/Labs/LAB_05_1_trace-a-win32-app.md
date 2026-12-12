@@ -2,7 +2,7 @@
 title: 'Lab 5.1 – Trace a Win32 app'
 lab:
     title: 'Lab 5.1 – Trace a Win32 app'
-    module: 'Day 2 – Apps, protect, support'
+    module: 'Day 1 – Method, enroll, configure, apps'
 ---
 
 # Lab 5.1 – Trace a Win32 app

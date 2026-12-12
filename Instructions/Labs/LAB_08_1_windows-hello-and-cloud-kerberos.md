@@ -2,7 +2,7 @@
 title: 'Lab 8.1 – Windows Hello and cloud Kerberos'
 lab:
     title: 'Lab 8.1 – Windows Hello and cloud Kerberos'
-    module: 'Day 2 – Apps, protect, support'
+    module: 'Day 2 – Scripts, protect, support'
 ---
 
 # Lab 8.1 – Windows Hello and cloud Kerberos

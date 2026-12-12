@@ -2,7 +2,7 @@
 title: 'Lab 4.1 – Trace a policy to the registry'
 lab:
     title: 'Lab 4.1 – Trace a policy to the registry'
-    module: 'Day 1 – Method, enroll, configure'
+    module: 'Day 1 – Method, enroll, configure, apps'
 ---
 
 # Lab 4.1 – Trace a policy to the registry

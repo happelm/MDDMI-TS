@@ -2,7 +2,7 @@
 title: 'Lab 6.2 – Force the reinstall of a required app'
 lab:
     title: 'Lab 6.2 – Force the reinstall of a required app'
-    module: 'Day 2 – Apps, protect, support'
+    module: 'Day 2 – Scripts, protect, support'
 ---
 
 # Lab 6.2 – Force the reinstall of a required app

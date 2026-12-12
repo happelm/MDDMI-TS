@@ -82,3 +82,16 @@ Mixing user and device groups across include and exclude is not supported – th
 Only that the sync request was accepted. It doesn't prove that the device received every policy, that the IME processed its part, or that anything was applied. The counters in the sync status window follow the processing engine, not the object type: "Applications" means offered to the IME, not installed. Proof comes from the next layer down – registry, CSP result in the MDM event log, IME logs. (Module 4)
 
 </details>
+
+<details markdown="1">
+<summary><strong>12. A Win32 app fails and you open the MDM event log. Why is that the wrong place – and where do you start instead?</strong></summary>
+
+Win32 apps, platform scripts, remediations and custom compliance don't run through the built-in MDM client but through the Intune Management Extension – a second agent. The MDM event log only shows that the IME itself was installed. Start in `IntuneManagementExtension.log` (did the policy arrive, which component got it) and follow the component it names – `AppWorkload.log` for apps, `AgentExecutor.log` for platform scripts, `HealthScripts.log` for remediations. (Module 5)
+
+</details>
+<details markdown="1">
+<summary><strong>13. The installer returned exit code 0, yet the app shows "Failed". The installer returned an error, yet the app shows "Installed". How?</strong></summary>
+
+The exit code only tells the IME what the installer said. Whether the app counts as installed is decided by the **detection rule**, which runs again after the install. Exit 0 plus a detection rule that doesn't match (wrong path, wrong version, wrong registry view) = failed. An error code plus a detection rule that matches something already there = installed. When the portal and the log disagree, read the detection lines in `AppWorkload.log` – they are right. (Lab 5.1)
+
+</details>

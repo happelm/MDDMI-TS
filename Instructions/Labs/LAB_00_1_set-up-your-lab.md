@@ -2,7 +2,7 @@
 title: 'Lab 0.1 – Set up your lab'
 lab:
     title: 'Lab 0.1 – Set up your lab'
-    module: 'Day 1 – Method, enroll, configure'
+    module: 'Day 1 – Method, enroll, configure, apps'
 ---
 
 # Lab 0.1 – Set up your lab

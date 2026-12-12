@@ -2,7 +2,7 @@
 title: 'Lab 7.1 – Trace a compliance block'
 lab:
     title: 'Lab 7.1 – Trace a compliance block'
-    module: 'Day 2 – Apps, protect, support'
+    module: 'Day 2 – Scripts, protect, support'
 ---
 
 # Lab 7.1 – Trace a compliance block

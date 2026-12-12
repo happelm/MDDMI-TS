@@ -1,8 +1,8 @@
 ---
-title: 'Day 1 notes – Method, enroll, configure'
+title: 'Day 1 notes – Method, enroll, configure, apps'
 ---
 
-# Day 1 notes – Method, enroll, configure
+# Day 1 notes – Method, enroll, configure, apps
 
 > Summary of what was covered on Day 1, with sources – not a transcript. Recommendations marked "trainer recommendation" are field experience, not Microsoft documentation. "Lab observation" means the trainer saw it in the training tenant. Links marked "community" point to non-Microsoft sources.
 
@@ -15,6 +15,8 @@ title: 'Day 1 notes – Method, enroll, configure'
 - RBAC has three gates: scope tags (see), role permissions (do), scope groups (assign). Never put All users or All devices into scope groups; unassigned policies skip the scope group check.
 - Sync status is a service view. The registry under `PolicyManager` is the truth on the device.
 - Never mix user and device groups in include and exclude. Removing a policy does not always revert the setting – it depends on the CSP.
+- Apps and scripts fail in the IME, not in the MDM channel. Start with `IntuneManagementExtension.log` and follow the component it names.
+- The detection rule decides Installed – not the exit code alone. When the portal and the log disagree, the log is right.
 
 ## 0. Kickoff and lab orientation
 
@@ -128,3 +130,34 @@ Field experience (trainer), tested in the training tenant. Sources: Learn – Di
 Lab 4.1 traced one user and one device setting through SyncML Viewer into the registry.
 
 Sources: Learn – Troubleshoot device profiles · Assign device profiles · Filter device properties · Device scope vs user scope settings · DMClient CSP · community: Rudy Ooms (Patch My PC)
+
+## 5. App deployment and the Intune Management Extension
+
+- The IME is a second agent next to the built-in MDM client: PowerShell scripts, remediations, Win32 and Store apps, custom compliance. Installed as an MSI when the first such workload targets the device or user; new versions roll out automatically.
+- **When it acts:** a change or sync (IC3 push, within minutes), the required-app timer every 60 minutes as safety net, a full check-in about every 8 hours, service start, Company Portal sync. Failed scripts are retried at the next three check-ins.
+- **Client health:** a scheduled task checks the IME against `HealthCheck.xml` and repairs it – `ClientHealth.log`.
+- **Snapshots:** a VM reverted to an old snapshot brings back an old IME state – take a new baseline (trainer recommendation).
+
+### IME logs
+
+| Log | Answers |
+|---|---|
+| `IntuneManagementExtension.log` | Check-in, which policies arrived, which component got them |
+| `AppWorkload.log` | Win32 and Store apps: download, install, detection, reporting |
+| `AppActionProcessor.log` | Which action the IME decided for an app |
+| `AgentExecutor.log` | Platform scripts: command line, exit code, output |
+| `HealthScripts.log` | Remediations, custom compliance scripts, managed installer, on-demand runs |
+| `ClientHealth.log` | Health of the IME itself |
+
+All in `C:\ProgramData\Microsoft\IntuneManagementExtension\Logs`. More history: `HKLM\SOFTWARE\Microsoft\IntuneWindowsAgent\Logging` – `LogMaxHistory`, `LogMaxSize` (community, Peter van der Woude).
+
+### Win32 app – from policy to Installed
+
+- Stages: policy received → dependencies → detection → applicability and requirements → download (Incoming → Staging → Staged, hash check, decrypt, unzip into `C:\Windows\IMECache`) → install command → exit code → restart check → detection again → compliance state message → report and toast.
+- **State in the registry** (community, MSEndpointMgr): `HKLM\SOFTWARE\Microsoft\IntuneManagementExtension\Win32Apps` – device-targeted apps under the all-zeros GUID, user-targeted apps under the user's Entra object ID. The state messages hold Applicability, ComplianceState, DesiredState and ErrorCode as JSON.
+- **Global Retry Schedule** (community, confirmed in the lab): a retry code is retried 3 times, 5 minutes apart, then only every 24 hours. Forcing a re-evaluation by deleting the GRS keys works but is unofficial – Lab 6.2 packages it as an on-demand remediation.
+- **Checklist:** requirements → status (Apps → Monitor → App install status) → assignment → error code (AppWorkload.log, Learn error reference) → download → install command, return codes, detection rule → pilot.
+- App protection and app configuration: APP targets **user groups**; app configuration for managed apps uses the MAM channel (user groups), for managed devices the OS MDM channel (user or device groups). Configure each setting in one channel only.
+- Apple accounts on iPhone/iPad: the sign-in decides App Store access and Activation Lock risk – Managed Apple Accounts browse only, apps come as VPP device licenses.
+
+Sources: Learn – Intune management extension · Troubleshoot Win32 app issues · Intune app installation error reference · community: MSEndpointMgr – Win32 app state messages demystified

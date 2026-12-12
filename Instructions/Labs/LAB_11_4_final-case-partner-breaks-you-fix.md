@@ -4,7 +4,7 @@ redirect_from:
   - /Instructions/Labs/LAB_10_2_partner-breaks-you-fix.html
 lab:
     title: 'Lab 11.4 – Final case: partner breaks, you fix'
-    module: 'Day 2 – Apps, protect, support'
+    module: 'Day 2 – Scripts, protect, support'
 ---
 
 # Lab 11.4 – Final case: partner breaks, you fix

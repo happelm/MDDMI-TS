@@ -4,7 +4,7 @@ redirect_from:
   - /Instructions/Labs/LAB_10_1_troubleshoot-with-microsoft-graph.html
 lab:
     title: 'Lab 11.3 – Troubleshoot with Microsoft Graph'
-    module: 'Day 2 – Apps, protect, support'
+    module: 'Day 2 – Scripts, protect, support'
 ---
 
 # Lab 11.3 – Troubleshoot with Microsoft Graph

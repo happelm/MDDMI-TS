@@ -2,7 +2,7 @@
 title: 'Lab 3.1 – Check the enrollment state'
 lab:
     title: 'Lab 3.1 – Check the enrollment state'
-    module: 'Day 1 – Method, enroll, configure'
+    module: 'Day 1 – Method, enroll, configure, apps'
 ---
 
 # Lab 3.1 – Check the enrollment state

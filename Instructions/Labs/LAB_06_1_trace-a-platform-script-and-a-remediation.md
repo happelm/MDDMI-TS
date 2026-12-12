@@ -2,7 +2,7 @@
 title: 'Lab 6.1 – Trace a platform script and a remediation'
 lab:
     title: 'Lab 6.1 – Trace a platform script and a remediation'
-    module: 'Day 2 – Apps, protect, support'
+    module: 'Day 2 – Scripts, protect, support'
 ---
 
 # Lab 6.1 – Trace a platform script and a remediation

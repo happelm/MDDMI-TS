@@ -9,9 +9,9 @@ Lab instructions for the two-day MDDMI-TS troubleshooting workshop. Use the copy
 
 ## Labs
 
-### Day 1 – Method, enroll, configure
+### Day 1 – Method, enroll, configure, apps
 
-Troubleshooting method and service-side tools, log files, registration and enrollment, RBAC, policy processing and conflicts.
+Troubleshooting method and service-side tools, log files, registration and enrollment, RBAC, policy processing and conflicts, app deployment and the Intune Management Extension.
 
 | Lab | Title | Time |
 |---|---|---|
@@ -19,14 +19,14 @@ Troubleshooting method and service-side tools, log files, registration and enrol
 | 2.1 | [Collect and read Intune logs](Instructions/Labs/LAB_02_1_collect-and-read-intune-logs.html) | 30 min |
 | 3.1 | [Check the enrollment state](Instructions/Labs/LAB_03_1_check-the-enrollment-state.html) | 25 min |
 | 4.1 | [Trace a policy to the registry](Instructions/Labs/LAB_04_1_trace-a-policy-to-the-registry.html) | 30 min |
+| 5.1 | [Trace a Win32 app](Instructions/Labs/LAB_05_1_trace-a-win32-app.html) | 45 min |
 
-### Day 2 – Apps, protect, support
+### Day 2 – Scripts, protect, support
 
-App deployment and the Intune Management Extension, scripts and remediations, compliance and Conditional Access, SSO and Microsoft Entra Kerberos, legacy management conflicts (demo), support, retire and community tools, troubleshooting at scale with scripts and Graph.
+Scripts and remediations, compliance and Conditional Access, SSO and Microsoft Entra Kerberos, legacy management conflicts (demo), support, retire and community tools, troubleshooting at scale with scripts and Graph.
 
 | Lab | Title | Time |
 |---|---|---|
-| 5.1 | [Trace a Win32 app](Instructions/Labs/LAB_05_1_trace-a-win32-app.html) | 45 min |
 | 6.1 | [Trace a platform script and a remediation](Instructions/Labs/LAB_06_1_trace-a-platform-script-and-a-remediation.html) | 40 min |
 | 6.2 | [Force the reinstall of a required app](Instructions/Labs/LAB_06_2_force-the-reinstall-of-a-required-app.html) | 25 min |
 | 7.1 | [Trace a compliance block](Instructions/Labs/LAB_07_1_trace-a-compliance-block.html) | 30 min |
@@ -50,8 +50,8 @@ Summary of each day with sources – the slide content in reading form.
 
 | Day | Notes |
 |---|---|
-| 1 | [Method, enroll, configure](Instructions/Notes/DAY_01_notes.html) |
-| 2 | [Apps, protect, support](Instructions/Notes/DAY_02_notes.html) |
+| 1 | [Method, enroll, configure, apps](Instructions/Notes/DAY_01_notes.html) |
+| 2 | [Scripts, protect, support](Instructions/Notes/DAY_02_notes.html) |
 
 ### Toolbox
 

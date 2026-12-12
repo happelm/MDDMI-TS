@@ -2,7 +2,7 @@
 title: 'Lab 2.1 – Collect and read Intune logs'
 lab:
     title: 'Lab 2.1 – Collect and read Intune logs'
-    module: 'Day 1 – Method, enroll, configure'
+    module: 'Day 1 – Method, enroll, configure, apps'
 ---
 
 # Lab 2.1 – Collect and read Intune logs

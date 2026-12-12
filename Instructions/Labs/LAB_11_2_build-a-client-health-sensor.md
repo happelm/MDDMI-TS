@@ -2,7 +2,7 @@
 title: 'Lab 11.2 – Build a client health sensor'
 lab:
     title: 'Lab 11.2 – Build a client health sensor'
-    module: 'Day 2 – Apps, protect, support'
+    module: 'Day 2 – Scripts, protect, support'
 ---
 
 # Lab 11.2 – Build a client health sensor
