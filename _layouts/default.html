@@ -50,7 +50,6 @@
     <button class="menu-btn" type="button" onclick="document.body.classList.toggle('nav-open')">Labs</button>
     <a class="title" href="{{ '/' | relative_url }}">{{ site.title }}</a>
     <nav class="toplinks" aria-label="Course links">
-      <a href="https://github.com/happelm/MDDMI-TS/tree/main/Toolbox" target="_blank" rel="noopener">Toolbox ↗</a>
       <a href="https://github.com/happelm/MDDMI-TS/tree/main/Labfiles" target="_blank" rel="noopener">Lab files ↗</a>
       <a href="https://github.com/happelm/MDDMI-TS" target="_blank" rel="noopener">Repository ↗</a>
       <a class="home" href="https://happelm.github.io/">All courses</a>
@@ -82,6 +81,7 @@
       <h4>Reference</h4>
       <ul>
         {% for n in notes %}<li><a href="{{ n.url | relative_url }}"{% if n.url == page.url %} class="active"{% endif %}>{{ n.title }}</a></li>{% endfor %}
+        <li><a href="https://github.com/happelm/MDDMI-TS/tree/main/Toolbox" target="_blank" rel="noopener">Toolbox ↗</a></li>
         {% if appendix %}<li><a href="{{ appendix.url | relative_url }}"{% if appendix.url == page.url %} class="active"{% endif %}>Appendix</a></li>{% endif %}
         <li><a href="https://github.com/happelm/Intune-Resources/blob/main/Intune3Links.md" target="_blank" rel="noopener">Resources ↗</a></li>
       </ul>
