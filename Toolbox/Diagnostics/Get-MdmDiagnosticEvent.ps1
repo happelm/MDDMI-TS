@@ -1,0 +1,99 @@
+<#
+.SYNOPSIS
+    Errors and warnings of the Windows MDM client, grouped by the CSP URI that failed.
+
+.DESCRIPTION
+    Read-only. Reads the event log Microsoft-Windows-DeviceManagement-Enterprise-Diagnostics-Provider/Admin
+    (the MDM client log that Learn names as the first place to look), extracts the CSP URI and the result
+    from each message and groups the events, so that one broken setting does not drown in hundreds of lines.
+    It also reports the newest automatic enrollment event: 75 = succeeded, 76 = failed.
+
+    Sources (Microsoft Learn):
+    - Collect MDM logs: https://learn.microsoft.com/windows/client-management/mdm-collect-logs
+    - Diagnose MDM enrollment (event IDs 75 and 76): https://learn.microsoft.com/windows/client-management/mdm-diagnose-enrollment
+    - Message format "CSP URI: (...), Result: (...)": example in
+      https://learn.microsoft.com/troubleshoot/mem/intune/device-management/remotewipe-fails-sending-dowipe-command
+
+    Status: DRAFT - not yet run in the course environment.
+
+.PARAMETER Hours
+    How far back to read. Default 24.
+
+.PARAMETER IncludeWarnings
+    Also read warnings (level 3). Default: errors only (level 2).
+
+.PARAMETER Raw
+    Return one object per event instead of the grouped view.
+
+.PARAMETER PassThru
+    Return the objects instead of a formatted table (used by Invoke-IntuneTriage.ps1).
+
+.PARAMETER GridView
+    Show the result in Out-GridView.
+
+.EXAMPLE
+    PowerShell.exe -ExecutionPolicy Bypass -File .\Get-MdmDiagnosticEvent.ps1 -Hours 48 -IncludeWarnings -GridView
+#>
+[CmdletBinding()]
+param(
+    [int]$Hours = 24,
+    [switch]$IncludeWarnings,
+    [switch]$Raw,
+    [switch]$GridView,
+    [switch]$PassThru
+)
+
+$logName = 'Microsoft-Windows-DeviceManagement-Enterprise-Diagnostics-Provider/Admin'
+$levels = if ($IncludeWarnings) { @(2, 3) } else { @(2) }
+
+# Newest enrollment result (event 75 / 76), no time limit
+$enroll = Get-WinEvent -FilterHashtable @{ LogName = $logName; Id = 75, 76 } -MaxEvents 1 -ErrorAction SilentlyContinue
+if ($enroll) {
+    $state = if ($enroll.Id -eq 75) { 'succeeded' } else { 'FAILED' }
+    Write-Host ('Newest auto-enrollment event: {0} ({1}) at {2:yyyy-MM-dd HH:mm}' -f $enroll.Id, $state, $enroll.TimeCreated)
+}
+else {
+    Write-Host 'No auto-enrollment event (75/76) in the log - the log may have rolled over, or enrollment did not use the auto-enrollment task.'
+}
+
+$events = Get-WinEvent -FilterHashtable @{ LogName = $logName; Level = $levels; StartTime = (Get-Date).AddHours(-$Hours) } -ErrorAction SilentlyContinue
+if (-not $events) { Write-Host "No errors$(if ($IncludeWarnings) { ' or warnings' }) in the last $Hours hours."; return }
+
+$rows = foreach ($ev in $events) {
+    $msg = $ev.Message
+    $uri = ''; $res = ''
+    if ($msg -match 'CSP URI: \(([^)]*)\)') { $uri = $Matches[1] }
+    if ($msg -match 'Result: \((.*?)\)\.?\s*$') { $res = $Matches[1] }
+    elseif ($msg -match 'Result: \(([^)]*)\)') { $res = $Matches[1] }
+    [pscustomobject]@{
+        Time    = $ev.TimeCreated
+        Id      = $ev.Id
+        Level   = $ev.LevelDisplayName
+        CspUri  = $uri
+        Result  = $res
+        Message = ($msg -replace '\s+', ' ')
+    }
+}
+
+if ($Raw) { $out = $rows }
+else {
+    $out = $rows | Group-Object Id, CspUri, Result | ForEach-Object {
+        $first = $_.Group | Sort-Object Time | Select-Object -First 1
+        $last = $_.Group | Sort-Object Time | Select-Object -Last 1
+        [pscustomobject]@{
+            Count   = $_.Count
+            Id      = $first.Id
+            Level   = $first.Level
+            CspUri  = $first.CspUri
+            Result  = $first.Result
+            First   = $first.Time
+            Last    = $last.Time
+            Example = $last.Message
+        }
+    } | Sort-Object Count -Descending
+}
+
+if ($PassThru) { return $out }
+if ($GridView) { $out | Out-GridView -Title "MDM client events - last $Hours hours" }
+elseif ($Raw) { $out | Format-Table Time, Id, Level, CspUri, Result -AutoSize }
+else { $out | Format-Table Count, Id, Level, CspUri, Result, Last -AutoSize }

@@ -1,0 +1,35 @@
+# Toolbox
+
+Scripts you use in Module 11 and can take home. All of them are **read-only**, run locally in Windows PowerShell 5.1 and need no Graph sign-in. Status: **draft** – not yet run in the course environment.
+
+They do not replace a log viewer. Read logs with OneTrace, CMTrace or the Intune Debug Toolkit; use these scripts where a viewer does not help: the same question on many devices, a decoded answer, a device where you cannot install a tool.
+
+## Diagnostics
+
+| File | Lab | Purpose | Example |
+|---|---|---|---|
+| `Diagnostics/Invoke-IntuneTriage.ps1` | 11.1 | First five minutes of a ticket: join and SSO state (`dsregcmd`), MDM enrollments and EnterpriseMgmt tasks, IME service, version and log errors, Win32 app state, MDM client errors, optional MDM diagnostics package. One HTML summary with findings plus a zip for the ticket in `C:\Temp`. Uses the two scripts below when they sit in the same folder. | `.\Invoke-IntuneTriage.ps1 -IncludeMdmDiagnostics` |
+| `Diagnostics/Get-Win32AppState.ps1` | 11.1 | Decodes the IME's Win32 app state under `HKLM\SOFTWARE\Microsoft\IntuneManagementExtension\Win32Apps`: device and user scope, compliance and enforcement state, error code as hex with its meaning, GRS entry yes/no. App names from the IME logs. | `.\Get-Win32AppState.ps1 -ErrorsOnly -GridView` |
+| `Diagnostics/Get-MdmPolicyState.ps1` | 11.1 | Policy CSP values per provider (`PolicyManager\providers\<GUID>`) next to the value in effect (`PolicyManager\current`), with the enrollment behind the GUID. Shows conflicts and values not applied. | `.\Get-MdmPolicyState.ps1 -DifferencesOnly` |
+| `Diagnostics/Get-MdmDiagnosticEvent.ps1` | 11.1 | Errors and warnings of the MDM client event log, grouped by CSP URI and result; newest auto-enrollment event (75 succeeded / 76 failed). | `.\Get-MdmDiagnosticEvent.ps1 -Hours 48 -IncludeWarnings` |
+| `Diagnostics/Detect-IntuneClientHealth.ps1` | 11.2 | Detection script for a remediation package without remediation script: one line per device (enrollment, IME, Win32 apps in error, MDM errors, IME log errors today, free disk), exit 1 when something is wrong. | Remediation `etcX-Sensor` |
+
+## Run a script
+
+1. Copy the folder to `C:\Toolbox\Diagnostics` (Lab 11.1 shows how).
+2. Open an **elevated** Windows PowerShell – the IME logs and the Win32Apps key need admin rights.
+3. Run the script with its full path:
+
+```powershell
+PowerShell.exe -ExecutionPolicy Bypass -File C:\Toolbox\Diagnostics\Invoke-IntuneTriage.ps1
+```
+
+Every script has help with all parameters: `Get-Help C:\Toolbox\Diagnostics\Get-Win32AppState.ps1 -Full`. CSV files use the delimiter `;` and UTF-8.
+
+## Sources
+
+- Event log and enrollment events 75/76: [Collect MDM logs](https://learn.microsoft.com/windows/client-management/mdm-collect-logs), [Diagnose MDM enrollment](https://learn.microsoft.com/windows/client-management/mdm-diagnose-enrollment)
+- IME log files: [Troubleshoot Win32 app issues](https://learn.microsoft.com/intune/app-management/deployment/troubleshoot-win32)
+- App error codes: [Intune app installation error reference](https://learn.microsoft.com/troubleshoot/mem/intune/app-management/app-install-error-codes)
+- Remediation output limit and detection-only packages: [Remediations](https://learn.microsoft.com/intune/device-management/tools/deploy-remediations)
+- Win32 app state values (community, not on Learn): [Win32 app state messages demystified](https://msendpointmgr.com/2023/08/28/win32-app-state-messages-demystified/) – MSEndpointMgr
