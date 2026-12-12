@@ -56,4 +56,6 @@ lab:
 
 **Why detection only:** A sensor that also fixes things is a remediation with a bigger blast radius. Keep diagnosis and repair apart: the sensor finds the devices, a targeted remediation – like the on-demand one in Lab 6.2 – fixes them.
 
+**Your own sensor:** The [Sensor builder](../../Toolbox/Builders/sensor-builder.html) builds a detection script with the checks and limits you pick – for example join type, Defender signatures or days since the last restart. Same package settings as above.
+
 **Clean up:** Delete `etcX-Sensor` at the end of the course, together with your other `etcX-` objects.

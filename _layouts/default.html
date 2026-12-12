@@ -79,6 +79,13 @@
         {% endif %}
       </ul>
       {% endfor %}
+      <h4>Builders</h4>
+      <ul>
+        {% assign snb = site.pages | where_exp: "p", "p.path == 'Toolbox/Builders/sensor-builder.html'" | first %}
+        {% if snb %}<li><a href="{{ snb.url | relative_url }}"{% if snb.url == page.url %} class="active"{% endif %}>Sensor builder</a></li>{% endif %}
+        {% assign ecd = site.pages | where_exp: "p", "p.path == 'Toolbox/Builders/error-code-decoder.html'" | first %}
+        {% if ecd %}<li><a href="{{ ecd.url | relative_url }}"{% if ecd.url == page.url %} class="active"{% endif %}>Error code decoder</a></li>{% endif %}
+      </ul>
       <h4>Reference</h4>
       <ul>
         {% for n in notes %}<li><a href="{{ n.url | relative_url }}"{% if n.url == page.url %} class="active"{% endif %}>{{ n.title }}</a></li>{% endfor %}

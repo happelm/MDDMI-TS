@@ -54,6 +54,10 @@ Summary of each day with sources – the slide content in reading form.
 
 [Toolbox](https://github.com/happelm/MDDMI-TS/tree/main/Toolbox) – read-only diagnostics scripts from Module 11 to take home (draft)
 
+[Sensor builder](https://happelm.github.io/MDDMI-TS/Toolbox/Builders/sensor-builder.html) – pick checks for Windows devices; builds the detection script of a sensor: a remediation package without remediation script that reports one line per device (draft).
+
+[Error code decoder](https://happelm.github.io/MDDMI-TS/Toolbox/Builders/error-code-decoder.html) – converts an error code between hex and decimal, splits the HRESULT and looks it up in the Microsoft Learn tables for app installation, enrollment and Conditional Access; decodes the Win32 app state numbers (draft).
+
 ### Appendix
 
 [Log map, collecting logs](Instructions/Appendix.md)

@@ -92,7 +92,7 @@ All scripts are read-only. They change nothing on CL3.
 - [ ] `HideRecentlyAddedApps` found with the provider GUID from Lab 3.1
 - [ ] Newest enrollment event (75 or 76) named
 
-**Note:** The Win32 state values are not documented on Microsoft Learn. The decoding follows the community article [Win32 app state messages demystified](https://msendpointmgr.com/2023/08/28/win32-app-state-messages-demystified/) (MSEndpointMgr). Error codes link to the Learn [app installation error reference](https://learn.microsoft.com/troubleshoot/mem/intune/app-management/app-install-error-codes).
+**Note:** The Win32 state values are not documented on Microsoft Learn. The decoding follows the community article [Win32 app state messages demystified](https://msendpointmgr.com/2023/08/28/win32-app-state-messages-demystified/) (MSEndpointMgr). Error codes link to the Learn [app installation error reference](https://learn.microsoft.com/troubleshoot/mem/intune/app-management/app-install-error-codes). To look up any code you find – in the report, a log or the admin center – use the [Error code decoder](../../Toolbox/Builders/error-code-decoder.html).
 
 **Note:** The bundle contains device names, user names and IDs. Remove them before you paste anything into an AI tool – and use only the AI tool your company approved.
 

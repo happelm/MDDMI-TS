@@ -1,0 +1,259 @@
+---
+layout: default
+title: 'Error code decoder'
+---
+
+{% raw %}
+<style>
+  .ecd fieldset { border: 1px solid #d0d7de; border-radius: 6px; padding: 12px 16px 16px; margin: 0 0 20px; min-width: 0; }
+  .ecd legend { font-weight: 600; padding: 0 6px; }
+  .ecd label { display: block; font-weight: 600; font-size: 14px; margin: 10px 0 4px; }
+  .ecd .hint { font-weight: 400; color: #57606a; font-size: 13px; }
+  .ecd input[type=text], .ecd select { width: 100%; box-sizing: border-box; font: inherit; font-size: 14px; padding: 5px 8px; border: 1px solid #d0d7de; border-radius: 6px; background: #fff; }
+  .ecd input.code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 16px; }
+  .ecd input.bad { border-color: #cf222e; background: #fff5f5; }
+  .ecd .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 0 16px; }
+  .ecd .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; margin: 12px 0; }
+  .ecd .fact { border: 1px solid #e1e4e8; border-radius: 6px; padding: 6px 10px; }
+  .ecd .fact b { display: block; font-size: 12px; color: #57606a; font-weight: 400; }
+  .ecd .fact span { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 14px; }
+  .ecd .hit { border: 1px solid #e1e4e8; border-left: 4px solid #0078d4; border-radius: 6px; padding: 8px 12px; margin: 10px 0; }
+  .ecd .hit.community { border-left-color: #9a6700; }
+  .ecd .hit h3 { font-size: 15px; margin: 2px 0 4px; }
+  .ecd .hit p { margin: 4px 0; font-size: 14px; }
+  .ecd .src { font-size: 12px; color: #57606a; }
+  .ecd .none { color: #9a6700; font-size: 14px; }
+  .ecd .errors { color: #cf222e; font-size: 14px; }
+  .ecd pre { font-size: 12px; }
+  .ecd .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0; }
+  .ecd .chips button { font: inherit; font-size: 12px; padding: 2px 10px; border: 1px solid #d0d7de; border-radius: 12px; background: #f6f8fa; cursor: pointer; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
+  .ecd table { font-size: 13px; }
+  .ecd td, .ecd th { overflow-wrap: anywhere; }
+  .ecd .state td:first-child { white-space: nowrap; font-weight: 600; }
+</style>
+
+<h1>Error code decoder</h1>
+
+<p>Paste an error code from the admin center, a log, the event log or the output of <code>Get-Win32AppState.ps1</code>.
+The page converts it between hex and decimal, splits the HRESULT and looks it up in the Microsoft Learn tables it carries.
+It signs in nowhere and sends nothing: everything stays in your browser.</p>
+
+<div class="ecd" id="ecd">
+
+<fieldset>
+  <legend>1. Error code</legend>
+  <label for="code">Code <span class="hint">hex (0x87D1041C, 87D1041C) or decimal (-2016345060, 2278622236, 53003)</span></label>
+  <input type="text" class="code" id="code" value="0x87D1041C" spellcheck="false" autocomplete="off">
+  <div class="chips" id="chips"></div>
+  <div class="errors" id="err"></div>
+  <div class="facts" id="facts"></div>
+  <div id="hits"></div>
+  <div id="cmds"></div>
+</fieldset>
+
+<fieldset>
+  <legend>2. Win32 app state (registry of the IME)</legend>
+  <p class="hint">The state messages under <code>HKLM\SOFTWARE\Microsoft\IntuneManagementExtension\Win32Apps</code> hold numbers.
+    Enter what <code>Get-Win32AppState.ps1</code> or <code>regedit</code> shows. These values are <strong>not documented by Microsoft</strong> –
+    community source: <a href="https://msendpointmgr.com/2023/08/28/win32-app-state-messages-demystified/">MSEndpointMgr – Win32 app state messages demystified</a> (2023). They may change with the IME.</p>
+  <div class="row">
+    <div><label for="sComp">ComplianceState</label><input type="text" id="sComp" value="4"></div>
+    <div><label for="sEnf">EnforcementState</label><input type="text" id="sEnf" value="5000"></div>
+    <div><label for="sApp">Applicability</label><input type="text" id="sApp" value="0"></div>
+    <div><label for="sDes">DesiredState</label><input type="text" id="sDes" value="2"></div>
+  </div>
+  <table class="state" id="stateOut"></table>
+</fieldset>
+
+<fieldset>
+  <legend>3. Where codes come from</legend>
+  <table>
+    <thead><tr><th>You see it in</th><th>Typical range</th><th>Look here</th></tr></thead>
+    <tbody>
+      <tr><td>Win32 app status, <code>AppWorkload.log</code></td><td><code>0x87D1xxxx</code>, installer exit codes, Windows errors</td><td>App installation error reference; for installer exit codes the vendor documentation (MSI: Windows Installer error codes)</td></tr>
+      <tr><td>Enrollment (Settings, event 76, Task Scheduler)</td><td><code>0x8018xxxx</code> (MDM enrollment), <code>0x801Cxxxx</code> (device registration)</td><td>Windows enrollment errors, Microsoft Entra integration with MDM</td></tr>
+      <tr><td>MDM event log (Admin), policy status Error</td><td><code>0x8007xxxx</code> = Windows error inside an HRESULT</td><td>The Win32 code in the facts above, then <code>net helpmsg</code></td></tr>
+      <tr><td>Entra sign-in log, Conditional Access</td><td>5-digit decimal, for example 53000</td><td>Sign-in error codes</td></tr>
+    </tbody>
+  </table>
+</fieldset>
+
+</div>
+
+<script>
+(function () {
+  function $(id) { return document.getElementById(id); }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+  var L_APP = { t: 'Microsoft Learn – Intune app installation error reference', u: 'https://learn.microsoft.com/troubleshoot/mem/intune/app-management/app-install-error-codes' };
+  var L_ENR = { t: 'Microsoft Learn – Troubleshooting Windows device enrollment errors in Intune', u: 'https://learn.microsoft.com/troubleshoot/mem/intune/device-enrollment/troubleshoot-windows-enrollment-errors' };
+  var L_MDM = { t: 'Microsoft Learn – Microsoft Entra integration with MDM, error codes', u: 'https://learn.microsoft.com/windows/client-management/azure-active-directory-integration-with-mdm#error-codes' };
+  var L_CM = { t: 'Microsoft Learn – Application installation common error codes reference (Windows errors)', u: 'https://learn.microsoft.com/intune/configmgr/tenant-attach/app-install-error-reference#windows-errors' };
+  var L_CA = { t: 'Microsoft Learn – Microsoft Entra authentication and authorization error codes (AADSTS)', u: 'https://learn.microsoft.com/entra/identity-platform/reference-error-codes' };
+
+  var L_CA2 = { t: 'Microsoft Learn – Troubleshoot sign-in problems with Conditional Access', u: 'https://learn.microsoft.com/entra/identity/conditional-access/troubleshoot-conditional-access' };
+
+  // [code (number, unsigned 32-bit or plain decimal), area, short meaning, what to do, source]
+  var DB = [
+    // Windows – app installation (Other installation errors)
+    [0x87D1041C, 'Windows / iOS / Android app', 'The application was not detected after installation completed successfully.', 'Windows: the detection rule does not match – check path, version and 32/64-bit view; or the app was uninstalled or updated itself outside Intune (self-updating MSI: product version no longer matches). Required apps are reinstalled at the next check-in.', L_APP],
+    [0x8000FFFF, 'Windows app', 'An unexpected error occurred during installation.', 'Check the installation logs of the installer.', L_APP],
+    [0x80073CFF, 'Windows app (MSIX/APPX)', 'Sideloading is not enabled.', 'Sign the package with a trusted certificate and allow trusted apps (AllowAllTrustedApps).', L_APP],
+    [0x80CF201C, 'Windows app (MSIX/APPX)', 'Sideloading is not enabled.', 'Sign the package with a trusted certificate and allow trusted apps (AllowAllTrustedApps).', L_APP],
+    [0x80073CF0, 'Windows app (MSIX/APPX)', 'The package could not be opened – unsigned or publisher does not match the signing certificate.', 'Check the AppxPackagingOM event log.', L_APP],
+    [0x80073CF3, 'Windows app (MSIX/APPX)', 'The package failed update, dependency or conflict validation.', 'Check the AppXDeployment-Server event log.', L_APP],
+    [0x80073CFB, 'Windows app (MSIX/APPX)', 'The package is already installed and reinstallation is blocked.', 'Increase the version, rebuild and re-sign; remove the old package for every user.', L_APP],
+    // Windows errors (ConfigMgr reference, also seen as installer results)
+    [0x80004005, 'Windows', 'Unspecified error.', 'Read the installer log and the event logs around the time of the failure.', L_CM],
+    [0x80040154, 'Windows', 'Class not registered.', 'Read the installer log.', L_CM],
+    [0x80091007, 'Windows', 'The hash value is not correct.', 'Content changed or got corrupted on the way – check download, proxy and antivirus.', L_CM],
+    [0xC0000142, 'Windows', 'Initialization of the dynamic link library failed.', 'Read the event logs around the time of the failure.', L_CM],
+    // Windows enrollment
+    [0x8007064C, 'Windows enrollment', 'The machine is already enrolled.', 'Previously enrolled, cloned image, or the certificate of the previous enrollment is still there.', L_ENR],
+    [0x8018002B, 'Windows enrollment (event 76)', 'Auto MDM Enroll failed.', 'UPN with an unverified or non-routable suffix (for example .local), or MDM user scope None.', L_ENR],
+    [0x80180026, 'Windows enrollment', 'Entra join with MDM automatic enrollment while the old Intune PC agent is installed.', 'Remove the Intune PC agent, or set MDM user scope to None.', L_ENR],
+    [0x80180022, 'Windows enrollment (Autopilot)', 'The device runs Windows Home.', 'Upgrade to Pro or higher.', L_ENR],
+    [0x801C03EA, 'Windows enrollment (Autopilot)', 'TPM supports 2.0 but is not upgraded to 2.0.', 'Upgrade the TPM to 2.0; check for two different Autopilot profiles on the device.', L_ENR],
+    [0x800705B4, 'Windows enrollment (Autopilot self-deploying)', 'Securing your hardware failed.', 'Self-deploying needs a physical TPM 2.0 – not a vTPM, not TPM 1.2.', L_ENR],
+    [0x80070774, 'Windows enrollment (Autopilot hybrid join)', 'Domain controller not found or the device cannot join the domain.', 'Check line of sight to a DC, Assign user in a hybrid profile, ODJ connector permissions on the OU.', L_ENR],
+    [0x80CF4017, 'Windows (legacy Intune PC agent)', 'Client software is out of date / account certificate not valid.', 'Legacy agent – not used for MDM enrollment.', L_ENR],
+    // MDM enrollment HRESULTs
+    [0x80180001, 'MDM enrollment', 'MENROLL_E_DEVICE_MESSAGE_FORMAT_ERROR – error communicating with the server.', '', L_MDM],
+    [0x80180002, 'MDM enrollment', 'MENROLL_E_DEVICE_AUTHENTICATION_ERROR – problem authenticating the account or device.', '', L_MDM],
+    [0x80180003, 'MDM enrollment', 'MENROLL_E_DEVICE_AUTHORIZATION_ERROR – this user is not authorized to enroll.', 'Check license and MDM user scope.', L_MDM],
+    [0x80180004, 'MDM enrollment', 'MENROLL_E_DEVICE_CERTIFCATEREQUEST_ERROR – certificate error.', '', L_MDM],
+    [0x80180005, 'MDM enrollment', 'MENROLL_E_DEVICE_CONFIGMGRSERVER_ERROR – error communicating with the server.', '', L_MDM],
+    [0x80180006, 'MDM enrollment', 'MENROLL_E_DEVICE_CONFIGMGRSERVER_ERROR – error communicating with the server.', '', L_MDM],
+    [0x80180007, 'MDM enrollment', 'MENROLL_E_DEVICE_INVALIDSECURITY_ERROR – problem authenticating the account or device.', '', L_MDM],
+    [0x80180008, 'MDM enrollment', 'MENROLL_E_DEVICE_UNKNOWN_ERROR – error communicating with the server.', '', L_MDM],
+    [0x80180009, 'MDM enrollment', 'MENROLL_E_ENROLLMENT_IN_PROGRESS – another enrollment is in progress.', '', L_MDM],
+    [0x8018000A, 'MDM enrollment', 'MENROLL_E_DEVICE_ALREADY_ENROLLED – this device is already enrolled.', 'Another user already enrolled or joined the device – Settings → Accounts → Access work or school.', L_MDM],
+    [0x8018000D, 'MDM enrollment', 'MENROLL_E_DISCOVERY_SEC_CERT_DATE_INVALID – certificate error.', 'Check the client clock and TLS inspection.', L_MDM],
+    [0x8018000E, 'MDM enrollment', 'MENROLL_E_PASSWORD_NEEDED – problem authenticating.', '', L_MDM],
+    [0x8018000F, 'MDM enrollment', 'MENROLL_E_WAB_ERROR – problem authenticating.', '', L_MDM],
+    [0x80180010, 'MDM enrollment', 'MENROLL_E_CONNECTIVITY – error communicating with the server.', 'Check network, proxy and required endpoints.', L_MDM],
+    [0x80180012, 'MDM enrollment', 'MENROLL_E_INVALIDSSLCERT – certificate error.', 'Check TLS inspection.', L_MDM],
+    [0x80180013, 'MDM enrollment', 'MENROLL_E_DEVICECAPREACHED – too many devices for this account.', 'Device limit restriction (default 5) – remove old devices or raise the limit.', L_MDM],
+    [0x80180014, 'MDM enrollment', 'MENROLL_E_DEVICENOTSUPPORTED – feature not supported.', 'Intune: a platform restriction blocks Windows (MDM) or personally owned Windows.', L_ENR],
+    [0x80180015, 'MDM enrollment', 'MENROLL_E_NOTSUPPORTED – feature not supported.', '', L_MDM],
+    [0x80180016, 'MDM enrollment', 'MENROLL_E_NOTELIGIBLETORENEW – the server did not accept the renewal.', '', L_MDM],
+    [0x80180017, 'MDM enrollment', 'MENROLL_E_INMAINTENANCE – the service is in maintenance.', 'Check Tenant status → Service health.', L_MDM],
+    [0x80180018, 'MDM enrollment', 'MENROLL_E_USERLICENSE – error with the license.', 'Assign an Intune license to the user.', L_MDM],
+    [0x80180019, 'MDM enrollment', 'MENROLL_E_ENROLLMENTDATAINVALID – server not correctly configured.', '', L_MDM],
+    // Device registration (DSREG)
+    [0x801C0001, 'Device registration', 'DSREG_E_DEVICE_MESSAGE_FORMAT_ERROR – error communicating with the server.', '', L_MDM],
+    [0x801C0002, 'Device registration', 'DSREG_E_DEVICE_AUTHENTICATION_ERROR – problem authenticating.', '', L_MDM],
+    [0x801C0003, 'Device registration', 'DSREG_E_DEVICE_AUTHORIZATION_ERROR – user not authorized.', 'Check Entra device settings: who may join devices.', L_MDM],
+    [0x801C0006, 'Device registration', 'DSREG_E_DEVICE_INTERNALSERVICE_ERROR – error communicating with the server.', '', L_MDM],
+    [0x801C000B, 'Device registration', 'DSREG_E_DISCOVERY_REDIRECTION_NOT_TRUSTED – the server is not trusted.', '', L_MDM],
+    [0x801C000C, 'Device registration', 'DSREG_E_DISCOVERY_FAILED – error communicating with the server.', '', L_MDM],
+    [0x801C000E, 'Device registration', 'DSREG_E_DEVICE_REGISTRATION_QUOTA_EXCCEEDED – too many devices for this account.', 'Entra device quota per user.', L_MDM],
+    [0x801C000F, 'Device registration', 'DSREG_E_DEVICE_REQUIRES_REBOOT – a reboot is required to complete registration.', '', L_MDM],
+    [0x801C0010, 'Device registration', 'DSREG_E_DEVICE_AIK_VALIDATION_ERROR – invalid certificate.', '', L_MDM],
+    [0x801C0011, 'Device registration', 'DSREG_E_DEVICE_ATTESTATION_ERROR – problem authenticating.', '', L_MDM],
+    [0x801C0012, 'Device registration', 'DSREG_E_DISCOVERY_BAD_MESSAGE_ERROR – error communicating with the server.', '', L_MDM],
+    [0x801C0013, 'Device registration', 'DSREG_E_TENANTID_NOT_FOUND – problem authenticating.', '', L_MDM],
+    [0x801C0014, 'Device registration', 'DSREG_E_USERSID_NOT_FOUND – problem authenticating.', '', L_MDM],
+    // iOS / Android – most common
+    [0x87D13B7D, 'iOS/iPadOS app', 'Unknown error – one cause is an expired VPP token.', 'Check that the VPP token is current.', L_APP],
+    [0x87D1313D, 'iOS/iPadOS app', 'Could not retrieve the license for the app.', 'Sync the VPP token and the device; revoke and reassign the license.', L_APP],
+    [0x87D11388, 'iOS/iPadOS app', 'The device is busy (locked).', 'The user unlocks the device.', L_APP],
+    [0x87D13B66, 'iOS/iPadOS app', 'Managed app expired or removed by the user.', '', L_APP],
+    [0x87D13B62, 'iOS/iPadOS app', 'The user rejected the offer to install the app.', '', L_APP],
+    [0x87D13B7E, 'iOS/iPadOS app', 'No VPP licenses remaining.', 'Buy or reclaim licenses.', L_APP],
+    [0x87D13B8F, 'iOS/iPadOS app', 'The app is installed but unmanaged.', 'LOB app installed outside Intune – uninstall it; Intune installs at the next sync.', L_APP],
+    [0x87D13B9D, 'iOS/iPadOS app', 'The latest version failed to update from an earlier version.', 'Reported until the device reports the new version.', L_APP],
+    [0x87D13BA9, 'iOS/iPadOS app', 'Device licensing on account-driven User Enrollment.', 'Use user licensing for BYOD User Enrollment.', L_APP],
+    [0xC7D14FB5, 'Android app (DA/Knox)', 'The app failed to install – no root cause from Android.', 'Bad APK, Play Protect, or app needs a newer API level.', L_APP],
+    [0xC7D14FB2, 'Android app (DA)', 'The download failed because of an unknown error.', 'Often Wi-Fi or slow connection.', L_APP],
+    [0xC7D14FB1, 'Android app (DA)', 'The end user canceled the app installation.', '', L_APP],
+    [0xC7D14FB7, 'Android app', 'The APK for the upgrade is signed with a different certificate.', 'Uninstall and redeploy instead of upgrade.', L_APP],
+    // Conditional Access (decimal)
+    [53000, 'Entra sign-in (Conditional Access)', 'AADSTS53000 DeviceNotCompliant.', 'Sign-in log → Conditional Access tab names the policy; check the compliance state of the Entra device object.', L_CA],
+    [53001, 'Entra sign-in (Conditional Access)', 'AADSTS53001 DeviceNotDomainJoined.', 'The policy requires a hybrid joined device.', L_CA],
+    [53002, 'Entra sign-in (Conditional Access)', 'AADSTS53002 ApplicationUsedIsNotAnApprovedApp.', 'The policy requires an approved client app.', L_CA],
+    [53004, 'Entra sign-in (Conditional Access)', 'AADSTS53004 ProofUpBlockedDueToRisk.', 'The user must complete MFA registration.', L_CA],
+    [53009, 'Entra sign-in (Conditional Access)', 'Application needs to enforce Intune protection policies.', 'The policy requires an app protection policy.', L_CA2],
+    [53003, 'Entra sign-in (Conditional Access)', 'AADSTS53003 BlockedByConditionalAccess.', 'Sign-in log → Conditional Access tab names the blocking policy.', L_CA]
+  ];
+
+  var FAC = { 0: 'FACILITY_NULL', 1: 'FACILITY_RPC', 2: 'FACILITY_DISPATCH', 3: 'FACILITY_STORAGE', 4: 'FACILITY_ITF', 7: 'FACILITY_WIN32', 8: 'FACILITY_WINDOWS', 9: 'FACILITY_SECURITY', 10: 'FACILITY_CONTROL', 11: 'FACILITY_CERT', 24: 'MDM enrollment range 0x8018xxxx', 28: 'device registration range 0x801Cxxxx' };
+
+  function parse(s) {
+    s = String(s).trim().replace(/[\s,]/g, '');
+    if (!s) return null;
+    if (/^0x[0-9a-f]{1,8}$/i.test(s)) return { v: parseInt(s.slice(2), 16) >>> 0, hex: true };
+    if (/^[0-9a-f]{8}$/i.test(s) && /[a-f]/i.test(s)) return { v: parseInt(s, 16) >>> 0, hex: true };
+    if (/^[0-9a-f]{8}$/i.test(s) && /^[89]/.test(s)) return { v: parseInt(s, 16) >>> 0, hex: true };
+    if (/^-?\d+$/.test(s)) {
+      var n = Number(s);
+      if (n < -2147483648 || n > 4294967295) return { err: 'Out of the 32-bit range.' };
+      return { v: n >>> 0, hex: false, dec: n };
+    }
+    if (/^[0-9a-f]{1,8}$/i.test(s)) return { v: parseInt(s, 16) >>> 0, hex: true };
+    return { err: 'Not a number. Use hex like 0x87D1041C or decimal like -2016345060.' };
+  }
+  function hx(v) { return '0x' + ('00000000' + (v >>> 0).toString(16).toUpperCase()).slice(-8); }
+  function signed(v) { return v | 0; }
+
+  function decode() {
+    var raw = $('code').value, p = parse(raw);
+    $('err').textContent = ''; $('facts').innerHTML = ''; $('hits').innerHTML = ''; $('cmds').innerHTML = '';
+    $('code').classList.toggle('bad', !!(p && p.err));
+    if (!p) return;
+    if (p.err) { $('err').textContent = p.err; return; }
+    var v = p.v, facts = [['Hex', hx(v)], ['Decimal (signed, as in reports)', String(signed(v))], ['Decimal (unsigned)', String(v)]];
+    var isHr = (v & 0x80000000) !== 0 && v > 0xFFFF;
+    if (isHr) {
+      var fac = (v >>> 16) & 0x7FF, code = v & 0xFFFF;
+      facts.push(['Facility', fac + (FAC[fac] ? ' – ' + FAC[fac] : '')]);
+      facts.push(['Code (low 16 bits)', code + ' (' + '0x' + code.toString(16).toUpperCase() + ')']);
+    }
+    $('facts').innerHTML = facts.map(function (f) { return '<div class="fact"><b>' + esc(f[0]) + '</b><span>' + esc(f[1]) + '</span></div>'; }).join('');
+
+    var hits = DB.filter(function (r) { return (r[0] >>> 0) === v || (!p.hex && r[0] === p.dec); });
+    $('hits').innerHTML = hits.length ? hits.map(function (r) {
+      return '<div class="hit"><h3>' + esc(r[1]) + '</h3><p>' + esc(r[2]) + '</p>' + (r[3] ? '<p><strong>Next:</strong> ' + esc(r[3]) + '</p>' : '') +
+        '<p class="src">Source: <a href="' + r[4].u + '">' + esc(r[4].t) + '</a></p></div>';
+    }).join('') : '<p class="none">Not in the tables of this page. That does not mean it is unknown – use the commands below on a Windows device, then search Microsoft Learn for the hex code.</p>';
+
+    var c = [];
+    if (isHr && ((v >>> 16) & 0x7FF) === 7) c.push('net helpmsg ' + (v & 0xFFFF));
+    if (!isHr && v < 0x10000 && v > 0) c.push('net helpmsg ' + v);
+    c.push('[ComponentModel.Win32Exception]::new(' + signed(v) + ').Message');
+    if (v > 0 && v < 20000) c.push('# MSI exit code? Windows Installer error codes on Microsoft Learn (for example 1603 fatal error, 1618 another installation in progress, 3010 restart required)');
+    $('cmds').innerHTML = '<label>On a Windows device <span class="hint">Windows PowerShell – the text comes from Windows itself</span></label><pre>' + esc(c.join('\n')) + '</pre>';
+  }
+
+  var EX = ['0x87D1041C', '0x8018002B', '0x80180014', '0x8007064C', '-2016345060', '53003', '0x80070005'];
+  $('chips').innerHTML = EX.map(function (e) { return '<button type="button" data-ex="' + e + '">' + e + '</button>'; }).join('');
+  $('chips').addEventListener('click', function (e) { var x = e.target.dataset && e.target.dataset.ex; if (!x) return; $('code').value = x; decode(); });
+  $('code').addEventListener('input', decode);
+
+  // Win32 app state (community)
+  var COMP = { 1: 'Installed', 2: 'Not installed', 4: 'Error', 5: 'Unknown', 100: 'Cleanup' };
+  var APPL = { 0: 'Applicable', 1: 'Requirements not met', 3: 'Host platform not applicable' };
+  var DES = { 0: 'None', 1: 'Not present (uninstall)', 2: 'Present (install)', 3: 'Unknown', 4: 'Available' };
+  function enf(n) {
+    if (n >= 1000 && n < 2000) return 'Success';
+    if (n >= 2000 && n < 3000) return 'In progress';
+    if (n === 3000) return 'Requirements not met';
+    if (n >= 4000 && n < 5000) return 'Unknown';
+    if (n >= 5000 && n < 6000) return 'Error – read ErrorCode and decode it above';
+    if (n >= 6000 && n < 7000) return 'Not attempted (for example a dependency or a previous step)';
+    return 'Not in the community table';
+  }
+  function look(map, s) { var n = parseInt(s, 10); if (isNaN(n)) return '–'; return map.hasOwnProperty(n) ? map[n] : 'Not in the community table'; }
+  function state() {
+    var e = parseInt($('sEnf').value, 10);
+    var rows = [['ComplianceState', $('sComp').value, look(COMP, $('sComp').value)], ['EnforcementState', $('sEnf').value, isNaN(e) ? '–' : enf(e)],
+                ['Applicability', $('sApp').value, look(APPL, $('sApp').value)], ['DesiredState', $('sDes').value, look(DES, $('sDes').value)]];
+    $('stateOut').innerHTML = '<thead><tr><th>Field</th><th>Value</th><th>Meaning (community)</th></tr></thead><tbody>' +
+      rows.map(function (r) { return '<tr><td>' + r[0] + '</td><td>' + esc(r[1]) + '</td><td>' + esc(r[2]) + '</td></tr>'; }).join('') + '</tbody>';
+  }
+  ['sComp', 'sEnf', 'sApp', 'sDes'].forEach(function (id) { $(id).addEventListener('input', state); });
+
+  decode(); state();
+})();
+</script>
+{% endraw %}

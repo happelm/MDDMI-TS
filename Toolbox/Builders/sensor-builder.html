@@ -1,0 +1,329 @@
+---
+layout: default
+title: 'Sensor builder'
+---
+
+{% raw %}
+<style>
+  .snb fieldset { border: 1px solid #d0d7de; border-radius: 6px; padding: 12px 16px 16px; margin: 0 0 20px; min-width: 0; }
+  .snb legend { font-weight: 600; padding: 0 6px; }
+  .snb label { display: block; font-weight: 600; font-size: 14px; margin: 10px 0 4px; }
+  .snb .hint { font-weight: 400; color: #57606a; font-size: 13px; }
+  .snb input[type=text], .snb textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 14px; padding: 5px 8px; border: 1px solid #d0d7de; border-radius: 6px; background: #fff; }
+  .snb input.bad { border-color: #cf222e; background: #fff5f5; }
+  .snb .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 0 16px; }
+  .snb .item { border: 1px solid #e1e4e8; border-left: 4px solid #d0d7de; border-radius: 6px; padding: 8px 12px 10px; margin: 10px 0; }
+  .snb .item.on { border-left-color: #0078d4; }
+  .snb .item.community.on { border-left-color: #9a6700; }
+  .snb .item h3 { font-size: 15px; margin: 2px 0; }
+  .snb .item h3 label { display: inline-flex; align-items: center; gap: 8px; margin: 0; font-size: 15px; cursor: pointer; }
+  .snb .item .desc { color: #57606a; font-size: 13px; margin: 4px 0; }
+  .snb .item .params { display: none; }
+  .snb .item.on .params { display: grid; }
+  .snb button { font: inherit; font-size: 14px; padding: 5px 14px; border: 1px solid #d0d7de; border-radius: 6px; background: #f6f8fa; cursor: pointer; }
+  .snb button.primary { background: #0078d4; border-color: #0078d4; color: #fff; }
+  .snb button:disabled { opacity: .5; cursor: default; }
+  .snb .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; align-items: center; }
+  .snb .errors { color: #cf222e; font-size: 14px; margin: 8px 0; padding-left: 20px; }
+  .snb .warns { color: #9a6700; font-size: 14px; margin: 8px 0; padding-left: 20px; }
+  .snb textarea.out { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; min-height: 320px; }
+  .snb textarea.code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; min-height: 90px; }
+  .snb .sample { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; background: #f6f8fa; border: 1px solid #d0d7de; border-radius: 6px; padding: 8px 10px; overflow-wrap: anywhere; }
+  .snb .settings { width: 100%; border-collapse: collapse; display: table; font-size: 14px; }
+  .snb .settings td { padding: 5px 8px; border-bottom: 1px solid #eaeef2; }
+  .snb .settings td:first-child { width: 45%; }
+</style>
+
+<h1>Sensor builder</h1>
+
+<p>A <strong>sensor</strong> is a remediation script package with a <strong>detection script only</strong>. It runs on every device of a group on a schedule,
+changes nothing, and writes one line that you read per device in the admin center or in Microsoft Graph. <code>exit 1</code> lists the device as
+<em>With issues</em>. Pick the checks, set the limits, and the page builds the detection script. Lab 11.2 uses the finished example
+<code>Detect-IntuneClientHealth.ps1</code> – this page builds your own variant.
+The page signs in nowhere and sends nothing: everything stays in your browser.</p>
+
+<div class="snb" id="snb">
+
+<fieldset>
+  <legend>1. Package</legend>
+  <div class="row">
+    <div><label for="pName">Name <span class="hint">package and file name</span></label><input type="text" id="pName" value="etcX-Sensor"></div>
+  </div>
+</fieldset>
+
+<fieldset>
+  <legend>2. Checks</legend>
+  <p class="hint">Each check adds a <strong>finding</strong> (makes the device "With issues") and, where useful, a <strong>fact</strong> (always in the line, for context).
+    Checks with an orange bar read undocumented data – the source is named in the description.</p>
+  <div id="checks"></div>
+</fieldset>
+
+<fieldset>
+  <legend>3. Detection script</legend>
+  <ul class="errors" id="errors"></ul>
+  <ul class="warns" id="warns"></ul>
+  <label>Example output line <span class="hint">what the helpdesk reads – about <span id="len"></span> characters at most with these checks, limit 2,048</span></label>
+  <div class="sample" id="sample"></div>
+  <label for="out">Script <span class="hint" id="fName"></span></label>
+  <textarea class="out" id="out" readonly spellcheck="false"></textarea>
+  <div class="actions">
+    <button type="button" class="primary" id="dl">Download detection script</button>
+    <button type="button" id="cp">Copy</button>
+  </div>
+  <p class="hint">ASCII only, UTF-8 without BOM. Windows PowerShell 5.1. Read-only – the script never changes the device.</p>
+</fieldset>
+
+<fieldset>
+  <legend>4. Package settings and how to read the result</legend>
+  <table class="settings"><tbody>
+    <tr><td>Detection script file</td><td>the downloaded <code>.ps1</code></td></tr>
+    <tr><td>Remediation script file</td><td><strong>none</strong> – that is what makes it a sensor</td></tr>
+    <tr><td>Run this script using the logged-on credentials</td><td><strong>No</strong> – runs as System (registry, services and event logs of the device)</td></tr>
+    <tr><td>Enforce script signature check</td><td><strong>No</strong> – unless you sign the script</td></tr>
+    <tr><td>Run script in 64-bit PowerShell</td><td><strong>Yes</strong> – otherwise <code>HKLM\SOFTWARE</code> is read from <code>WOW6432Node</code></td></tr>
+    <tr><td>Assignment</td><td>a device group, schedule <strong>Daily</strong> (hourly only while you investigate)</td></tr>
+  </tbody></table>
+  <ol>
+    <li>Test on a client first, in an elevated Windows PowerShell (64-bit): run the script and check <code>$LASTEXITCODE</code>.</li>
+    <li>Intune admin center → Devices → Scripts and remediations → <strong>Remediations</strong> → <strong>Create</strong>: upload the detection script only, settings as above.</li>
+    <li>One device now: Devices → device → <strong>Run remediation</strong>. Follow it in <code>HealthScripts.log</code>.</li>
+    <li>Read: Remediations → package → <strong>Device status</strong> → add the column for the pre-remediation detection output. For many devices: Graph
+      <code>deviceManagement/deviceHealthScripts/{id}/deviceRunStates</code> (beta), property <code>preRemediationDetectionScriptOutput</code> – Lab 11.3.</li>
+  </ol>
+  <p class="hint">Rules from Microsoft Learn: a package may contain a detection script only; only <code>exit 1</code> counts as issue; output up to 2,048 characters;
+    needs Windows Enterprise E3/E5, Education A3/A5 or VDA. Source: <a href="https://learn.microsoft.com/intune/device-management/tools/deploy-remediations">Remediations</a>.
+    Keep diagnosis and repair apart: the sensor finds the devices, a separate, tested remediation fixes them (trainer recommendation).</p>
+</fieldset>
+
+</div>
+
+<script>
+(function () {
+  function $(id) { return document.getElementById(id); }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function num(v) { var n = parseInt(String(v).trim(), 10); return isNaN(n) ? null : n; }
+
+  // Each check: code(p) = PowerShell that may call Add-Finding 'text' (finding) and Add-Fact 'text' (fact). sample(p) = example text for the preview, len = max length estimate.
+  var CATALOG = [
+    { id: 'enroll', on: true, label: 'Intune MDM enrollment present', desc: 'Looks for an enrollment with ProviderID "MS DM Server" under HKLM\\SOFTWARE\\Microsoft\\Enrollments (Lab 3.1).',
+      params: [], sample: 'NoIntuneEnrollment', len: 20,
+      code: function () { return [
+        "$mdm = Get-ChildItem 'HKLM:\\SOFTWARE\\Microsoft\\Enrollments' -ErrorAction SilentlyContinue |",
+        "    Where-Object { (Get-ItemProperty $_.PSPath -ErrorAction SilentlyContinue).ProviderID -eq 'MS DM Server' }",
+        "if (-not $mdm) { Add-Finding 'NoIntuneEnrollment' }"]; } },
+    { id: 'join', on: false, label: 'Join type', desc: 'Reads dsregcmd /status. Finding if the device is not Entra joined (Entra joined or hybrid joined). Fact: Join=Entra, Hybrid or Domain.',
+      params: [], sample: 'Join=Hybrid', len: 25,
+      code: function () { return [
+        "$ds = (& \"$env:windir\\System32\\dsregcmd.exe\" /status) -join \"`n\"",
+        "$aad = $ds -match 'AzureAdJoined\\s*:\\s*YES'",
+        "$dom = $ds -match 'DomainJoined\\s*:\\s*YES'",
+        "if ($aad -and $dom) { Add-Fact 'Join=Hybrid' } elseif ($aad) { Add-Fact 'Join=Entra' } elseif ($dom) { Add-Fact 'Join=Domain' } else { Add-Fact 'Join=None' }",
+        "if (-not $aad) { Add-Finding 'NotEntraJoined' }"]; } },
+    { id: 'ime', on: true, label: 'Intune Management Extension running', desc: 'Service IntuneManagementExtension and its file version. Optional: minimum version.',
+      params: [{ k: 'min', l: 'Minimum version (empty = no check)', d: '' }], sample: 'IME=1.93.102.0', len: 30,
+      code: function (p) {
+        var c = [
+        "$svc = Get-CimInstance -ClassName Win32_Service -Filter \"Name='IntuneManagementExtension'\" -ErrorAction SilentlyContinue",
+        "if ($svc) {",
+        "    $exe = ($svc.PathName -replace '^\"([^\"]+)\".*$', '$1')",
+        "    $ver = if (Test-Path $exe) { (Get-Item $exe).VersionInfo.FileVersion } else { '?' }",
+        "    Add-Fact \"IME=$ver\"",
+        "    if ($svc.State -ne 'Running') { Add-Finding \"IME=$($svc.State)\" }"];
+        if (p.min.trim()) c.push("    try { if ([version]$ver -lt [version]'" + p.min.trim() + "') { Add-Finding \"IME<" + p.min.trim() + "\" } } catch { Add-Finding 'IME=version?' }");
+        c.push("}", "else { Add-Finding 'IME=missing' }");
+        return c; } },
+    { id: 'win32', on: true, community: true, label: 'Win32 apps in error', desc: 'EnforcementState 5000-5999 under HKLM\\SOFTWARE\\Microsoft\\IntuneManagementExtension\\Win32Apps, with the first 8 characters of the app ID and the hex error code. Community source: MSEndpointMgr, Win32 app state messages demystified (2023) – undocumented, may change.',
+      params: [{ k: 'max', l: 'List at most N apps', d: '10' }], sample: 'Win32Err=2[1a2b3c4d:0x87D1041C,5e6f7a8b:0x80070643]', len: 0,
+      code: function (p) { return [
+        "$failed = @()",
+        "foreach ($target in (Get-ChildItem 'HKLM:\\SOFTWARE\\Microsoft\\IntuneManagementExtension\\Win32Apps' -ErrorAction SilentlyContinue)) {",
+        "    foreach ($app in (Get-ChildItem $target.PSPath -ErrorAction SilentlyContinue)) {",
+        "        if ($app.PSChildName -notmatch '^([0-9a-fA-F-]{36})_\\d+$') { continue }",
+        "        $id = $Matches[1]",
+        "        $raw = (Get-ItemProperty (Join-Path $app.PSPath 'EnforcementStateMessage') -ErrorAction SilentlyContinue).EnforcementStateMessage",
+        "        if (-not $raw) { continue }",
+        "        try { $e = $raw | ConvertFrom-Json } catch { continue }",
+        "        $st = [int]$e.EnforcementState",
+        "        if ($st -ge 5000 -and $st -lt 6000) {",
+        "            $code = [int64]$e.ErrorCode; if ($code -lt 0) { $code += 4294967296 }",
+        "            $failed += ('{0}:0x{1:X8}' -f $id.Substring(0, 8), $code)",
+        "        }",
+        "    }",
+        "}",
+        "if ($failed) { Add-Finding ('Win32Err={0}[{1}]' -f $failed.Count, (($failed | Select-Object -First " + (num(p.max) || 10) + ") -join ',')) }"]; } },
+    { id: 'mdmErr', on: true, label: 'MDM client errors', desc: 'Errors (level 2) in Microsoft-Windows-DeviceManagement-Enterprise-Diagnostics-Provider/Admin in the last N hours. Finding above the threshold.',
+      params: [{ k: 'hours', l: 'Last N hours', d: '24' }, { k: 'max', l: 'Finding if more than', d: '0' }], sample: 'MdmErr24h=3', len: 20,
+      code: function (p) { var h = num(p.hours) || 24; return [
+        "$n = @(Get-WinEvent -FilterHashtable @{ LogName = 'Microsoft-Windows-DeviceManagement-Enterprise-Diagnostics-Provider/Admin'; Level = 2; StartTime = (Get-Date).AddHours(-" + h + ") } -ErrorAction SilentlyContinue).Count",
+        "if ($n -gt " + (num(p.max) || 0) + ") { Add-Finding \"MdmErr" + h + "h=$n\" } else { Add-Fact \"MdmErr" + h + "h=$n\" }"]; } },
+    { id: 'imeLog', on: false, label: 'Errors in the IME logs today', desc: 'Counts CMTrace lines with type="3" dated today in C:\\ProgramData\\Microsoft\\IntuneManagementExtension\\Logs. Healthy devices also log some errors – use it as a fact or with a high threshold.',
+      params: [{ k: 'max', l: 'Finding if more than (empty = fact only)', d: '' }], sample: 'ImeLogErrToday=4', len: 22,
+      code: function (p) { var c = [
+        "$imeErr = 0",
+        "foreach ($log in (Get-ChildItem 'C:\\ProgramData\\Microsoft\\IntuneManagementExtension\\Logs' -Filter '*.log' -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -ge (Get-Date).Date -and $_.Name -notlike '_*' })) {",
+        "    $text = Get-Content $log.FullName -Raw -ErrorAction SilentlyContinue",
+        "    foreach ($m in [regex]::Matches($text, 'date=\"(\\d+)-(\\d+)-(\\d+)\"[^>]*?type=\"3\"')) {",
+        "        $d = Get-Date -Year $m.Groups[3].Value -Month $m.Groups[1].Value -Day $m.Groups[2].Value",
+        "        if ($d.Date -eq (Get-Date).Date) { $imeErr++ }",
+        "    }",
+        "}"];
+        if (num(p.max) !== null) c.push("if ($imeErr -gt " + num(p.max) + ") { Add-Finding \"ImeLogErrToday=$imeErr\" } else { Add-Fact \"ImeLogErrToday=$imeErr\" }");
+        else c.push("Add-Fact \"ImeLogErrToday=$imeErr\"");
+        return c; } },
+    { id: 'sync', on: false, label: 'Last MDM session too old', desc: 'Newest LastRunTime of the scheduled tasks under Task Scheduler → Microsoft → Windows → EnterpriseMgmt (Lab 3.1). An approximation of the last MDM session – compare with the last check-in in the admin center before you rely on it.',
+      params: [{ k: 'days', l: 'Finding if older than N days', d: '2' }], sample: 'MdmTaskRun=3d', len: 18,
+      code: function (p) { return [
+        "$last = Get-ScheduledTask -ErrorAction SilentlyContinue | Where-Object { $_.TaskPath -like '\\Microsoft\\Windows\\EnterpriseMgmt\\*' } |",
+        "    Get-ScheduledTaskInfo -ErrorAction SilentlyContinue | Where-Object { $_.LastRunTime -and $_.LastRunTime.Year -gt 2000 } |",
+        "    Sort-Object LastRunTime -Descending | Select-Object -First 1",
+        "if ($last) {",
+        "    $age = [math]::Floor(((Get-Date) - $last.LastRunTime).TotalDays)",
+        "    if ($age -gt " + (num(p.days) || 2) + ") { Add-Finding \"MdmTaskRun=${age}d\" } else { Add-Fact \"MdmTaskRun=${age}d\" }",
+        "}",
+        "else { Add-Finding 'MdmTaskRun=none' }"]; } },
+    { id: 'disk', on: true, label: 'Free space on the system drive', desc: 'Win32_LogicalDisk of the system drive. Finding below the limit.',
+      params: [{ k: 'pct', l: 'Finding below N %', d: '10' }], sample: 'FreeC=7%', len: 14,
+      code: function (p) { return [
+        "$disk = Get-CimInstance Win32_LogicalDisk -Filter \"DeviceID='$($env:SystemDrive)'\" -ErrorAction SilentlyContinue",
+        "if ($disk -and $disk.Size) {",
+        "    $pct = [math]::Round(100 * $disk.FreeSpace / $disk.Size)",
+        "    if ($pct -lt " + (num(p.pct) || 10) + ") { Add-Finding \"LowDisk=$pct%\" } else { Add-Fact \"FreeC=$pct%\" }",
+        "}"]; } },
+    { id: 'uptime', on: false, label: 'Not restarted for N days', desc: 'LastBootUpTime of Win32_OperatingSystem. Pending updates and some app installs wait for a restart.',
+      params: [{ k: 'days', l: 'Finding after N days', d: '14' }], sample: 'Uptime=21d', len: 14,
+      code: function (p) { return [
+        "$up = [math]::Floor(((Get-Date) - (Get-CimInstance -ClassName Win32_OperatingSystem).LastBootUpTime).TotalDays)",
+        "if ($up -gt " + (num(p.days) || 14) + ") { Add-Finding \"Uptime=${up}d\" } else { Add-Fact \"Uptime=${up}d\" }"]; } },
+    { id: 'defender', on: false, label: 'Microsoft Defender Antivirus', desc: 'Get-MpComputerStatus: real-time protection off, or antivirus signatures older than N days. Needs Defender Antivirus as the active antivirus.',
+      params: [{ k: 'days', l: 'Finding if signatures older than N days', d: '3' }], sample: 'AVsig=5d', len: 30,
+      code: function (p) { return [
+        "try {",
+        "    $mp = Get-MpComputerStatus -ErrorAction Stop",
+        "    if (-not $mp.RealTimeProtectionEnabled) { Add-Finding 'AVrealtime=off' }",
+        "    if ($mp.AntivirusSignatureAge -gt " + (num(p.days) || 3) + ") { Add-Finding \"AVsig=$($mp.AntivirusSignatureAge)d\" } else { Add-Fact \"AVsig=$($mp.AntivirusSignatureAge)d\" }",
+        "}",
+        "catch { Add-Finding 'AV=unknown' }"]; } },
+    { id: 'custom', on: false, label: 'Custom check', desc: 'Your own PowerShell, read-only. Call Add-Finding \'text\' for a finding and Add-Fact \'text\' for a fact. Keep the texts short: key=value.',
+      params: [{ k: 'code', l: 'PowerShell', d: "$v = (Get-ItemProperty -LiteralPath 'HKLM:\\SOFTWARE\\Contoso' -ErrorAction SilentlyContinue).Ring\r\nif ($v -ne 'Pilot') { Add-Finding \"Ring=$v\" } else { Add-Fact 'Ring=Pilot' }", code: true }],
+      sample: 'Ring=Broad', len: 40,
+      code: function (p) { return p.code.split(/\r?\n/); } }
+  ];
+
+  var state = { name: 'etcX-Sensor', on: {}, params: {} };
+  try { var saved = JSON.parse(localStorage.getItem('mddmits.snb') || 'null'); if (saved && saved.on) state = saved; } catch (e) { /* no storage */ }
+  CATALOG.forEach(function (c) {
+    if (!(c.id in state.on)) state.on[c.id] = c.on;
+    state.params[c.id] = state.params[c.id] || {};
+    c.params.forEach(function (x) { if (!(x.k in state.params[c.id])) state.params[c.id][x.k] = x.d; });
+  });
+  function save() { try { localStorage.setItem('mddmits.snb', JSON.stringify(state)); } catch (e) { /* no storage */ } }
+
+  function render() {
+    $('checks').innerHTML = CATALOG.map(function (c) {
+      var on = state.on[c.id], p = state.params[c.id];
+      var h = '<div class="item' + (on ? ' on' : '') + (c.community ? ' community' : '') + '" id="it_' + c.id + '"><h3><label><input type="checkbox" data-on="' + c.id + '"' + (on ? ' checked' : '') + '> ' + esc(c.label) + '</label></h3>' +
+        '<p class="desc">' + esc(c.desc) + '</p>';
+      if (c.params.length) {
+        h += '<div class="row params">' + c.params.map(function (x) {
+          var id = 'f_' + c.id + '_' + x.k;
+          if (x.code) return '<div style="grid-column: 1 / -1"><label for="' + id + '">' + esc(x.l) + '</label><textarea class="code" id="' + id + '" data-c="' + c.id + '" data-k="' + x.k + '" spellcheck="false">' + esc(p[x.k]) + '</textarea></div>';
+          return '<div><label for="' + id + '">' + esc(x.l) + '</label><input type="text" id="' + id + '" data-c="' + c.id + '" data-k="' + x.k + '" value="' + esc(p[x.k]) + '"></div>';
+        }).join('') + '</div>';
+      }
+      return h + '</div>';
+    }).join('');
+  }
+
+  function validate() {
+    var errs = [], warns = [];
+    var active = CATALOG.filter(function (c) { return state.on[c.id]; });
+    if (!active.length) errs.push('Pick at least one check.');
+    if (!/^[A-Za-z0-9._-]+$/.test(state.name)) errs.push('Name: letters, digits, dot, dash and underscore only.');
+    active.forEach(function (c) {
+      var p = state.params[c.id];
+      c.params.forEach(function (x) {
+        var v = String(p[x.k]).trim(), el = $('f_' + c.id + '_' + x.k), bad = false;
+        var optional = /empty/.test(x.l);
+        if (!x.code && x.k !== 'min' && !(optional && v === '') && !/^\d+$/.test(v)) { errs.push(c.label + ': ' + x.l + ' must be a whole number.'); bad = true; }
+        if (x.k === 'min' && v && !/^\d+(\.\d+){1,3}$/.test(v)) { errs.push(c.label + ': version like 1.90.0.0.'); bad = true; }
+        if (x.code && !v) { errs.push(c.label + ': PowerShell is empty.'); bad = true; }
+        if (el) el.classList.toggle('bad', bad);
+      });
+      if (c.id === 'custom') {
+        var code = state.params.custom.code;
+        if (/\b(Set-|New-|Remove-|Restart-Computer|Stop-|Start-Service|Disable-|Enable-|Invoke-WebRequest|shutdown)/i.test(code)) warns.push('Custom check: the code looks like it changes something. A sensor only reads – put repairs into a separate remediation.');
+        if (!/Add-(Finding|Fact)\s/.test(code)) warns.push('Custom check: no Add-Finding \'...\' or Add-Fact \'...\' call – it will not show up in the output line.');
+      }
+      if (/[^\x00-\x7F]/.test(JSON.stringify(state.params[c.id]))) warns.push(c.label + ': non-ASCII characters. Windows PowerShell 5.1 reads a file without BOM as ANSI – keep the script ASCII.');
+    });
+    return { errs: errs, warns: warns, active: active };
+  }
+
+  function build(active) {
+    var L = ['<#',
+      '    ' + state.name + '.ps1 - sensor: detection script of a remediation package WITHOUT remediation script.',
+      '    Built with the MDDMI-TS sensor builder on ' + new Date().toISOString().slice(0, 10) + '.',
+      '    Read-only: changes nothing on the device. Writes one line (Intune device status column and Graph deviceRunStates).',
+      '    Exit 1 = at least one finding (device "With issues"), exit 0 = no finding. Output limit 2,048 characters (Microsoft Learn - Remediations).',
+      '    Settings: run as System (logged-on credentials: No), 64-bit PowerShell: Yes, signature check: No.',
+      '    Checks: ' + active.map(function (c) { return c.label; }).join(', ') + '.',
+      '#>',
+      '',
+      '$findings = New-Object System.Collections.Generic.List[string]',
+      '$facts = New-Object System.Collections.Generic.List[string]',
+      'function Add-Finding([string]$Text) { $findings.Add($Text) }',
+      'function Add-Fact([string]$Text) { $facts.Add($Text) }'];
+    active.forEach(function (c) {
+      L.push('', '# ' + c.label, 'try {');
+      c.code(state.params[c.id] || {}).forEach(function (l) { L.push('    ' + l); });
+      L.push('}', "catch { Add-Finding ('" + c.id + "=error') }");
+    });
+    L.push('',
+      "$status = if ($findings.Count) { 'ISSUES ' + ($findings -join '; ') } else { 'OK' }",
+      "$line = if ($facts.Count) { '{0} | {1}' -f $status, ($facts -join '; ') } else { $status }",
+      "if ($line.Length -gt 2000) { $line = $line.Substring(0, 2000) + '...' }",
+      'Write-Output $line',
+      'if ($findings.Count) { exit 1 } else { exit 0 }');
+    return L.join('\r\n');
+  }
+
+  function update() {
+    var v = validate(), ok = !v.errs.length;
+    $('errors').innerHTML = v.errs.map(function (e) { return '<li>' + esc(e) + '</li>'; }).join('');
+    $('warns').innerHTML = v.warns.map(function (e) { return '<li>' + esc(e) + '</li>'; }).join('');
+    $('fName').textContent = state.name + '.ps1';
+    var parts = v.active.map(function (c) { return c.sample; });
+    var sample = parts.length ? 'ISSUES ' + parts.slice(0, 2).join('; ') + (parts.length > 2 ? ' | ' + parts.slice(2).join('; ') : '') : '';
+    $('sample').textContent = sample || '–';
+    var est = 20 + v.active.reduce(function (s, c) { return s + (c.id === 'win32' ? 20 + 20 * (num(state.params.win32.max) || 10) : c.len); }, 0);
+    $('len').textContent = String(est);
+    if (est > 2000) v.warns.push('The line can get longer than 2,000 characters – the script cuts it there. Lower "List at most N apps".');
+    $('warns').innerHTML = v.warns.map(function (e) { return '<li>' + esc(e) + '</li>'; }).join('');
+    $('out').value = ok ? build(v.active) : '';
+    $('dl').disabled = $('cp').disabled = !ok;
+    CATALOG.forEach(function (c) { var it = $('it_' + c.id); if (it) it.classList.toggle('on', !!state.on[c.id]); });
+    save();
+  }
+
+  $('pName').value = state.name;
+  $('pName').addEventListener('input', function () { state.name = $('pName').value.trim(); update(); });
+  $('checks').addEventListener('change', function (e) {
+    var id = e.target.dataset && e.target.dataset.on; if (id) { state.on[id] = e.target.checked; update(); }
+  });
+  $('checks').addEventListener('input', function (e) {
+    var c = e.target.dataset && e.target.dataset.c, k = e.target.dataset && e.target.dataset.k; if (!c || !k) return;
+    state.params[c][k] = e.target.value; update();
+  });
+  $('dl').addEventListener('click', function () {
+    var blob = new Blob([$('out').value + '\r\n'], { type: 'text/plain;charset=utf-8' });
+    var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = state.name + '.ps1';
+    document.body.appendChild(a); a.click(); a.remove();
+  });
+  $('cp').addEventListener('click', function () {
+    navigator.clipboard.writeText($('out').value).then(function () { $('cp').textContent = 'Copied'; setTimeout(function () { $('cp').textContent = 'Copy'; }, 1500); });
+  });
+
+  render(); update();
+})();
+</script>
+{% endraw %}

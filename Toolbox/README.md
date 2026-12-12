@@ -14,6 +14,15 @@ They do not replace a log viewer. Read logs with OneTrace, CMTrace or the Intune
 | `Diagnostics/Get-MdmDiagnosticEvent.ps1` | 11.1 | Errors and warnings of the MDM client event log, grouped by CSP URI and result; newest auto-enrollment event (75 succeeded / 76 failed). | `.\Get-MdmDiagnosticEvent.ps1 -Hours 48 -IncludeWarnings` |
 | `Diagnostics/Detect-IntuneClientHealth.ps1` | 11.2 | Detection script for a remediation package without remediation script: one line per device (enrollment, IME, Win32 apps in error, MDM errors, IME log errors today, free disk), exit 1 when something is wrong. | Remediation `etcX-Sensor` |
 
+## Builders
+
+Web pages in the lab guide – they sign in nowhere and send nothing.
+
+| Page | Purpose |
+|---|---|
+| [Sensor builder](https://happelm.github.io/MDDMI-TS/Toolbox/Builders/sensor-builder.html) | Pick checks and limits; builds your own detection script for a sensor (remediation package without remediation script), like `Detect-IntuneClientHealth.ps1`. |
+| [Error code decoder](https://happelm.github.io/MDDMI-TS/Toolbox/Builders/error-code-decoder.html) | Hex/decimal conversion, HRESULT facility and code, lookup in the Learn tables for app installation, Windows enrollment, device registration and Conditional Access; Win32 app state numbers. |
+
 ## Run a script
 
 1. Copy the folder to `C:\Toolbox\Diagnostics` (Lab 11.1 shows how).
