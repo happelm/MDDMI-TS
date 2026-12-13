@@ -51,7 +51,7 @@ One device has three IDs. Most failed Graph calls in support use the wrong one:
    https://graph.microsoft.com/v1.0/devices?$filter=displayName eq 'CL3-yourname'&$select=id,deviceId,trustType,accountEnabled,registrationDateTime
    ```
 
-4. Method **GET** – all groups CL3 is a member of, including nested groups. Use the Entra **object** ID (`id` from the `devices` query, not `deviceId` – that one returns 404 here):
+4. Method **GET** – all groups CL3 is a member of, including nested groups. Use the Entra **object** ID (`id` from the `devices` query, not `deviceId` – that one fails here):
 
    ```text
    https://graph.microsoft.com/v1.0/devices/{Entra object id}/transitiveMemberOf?$select=displayName
