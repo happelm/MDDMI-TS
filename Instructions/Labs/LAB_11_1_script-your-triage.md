@@ -9,7 +9,6 @@ lab:
 
 **Estimated time:** 45 minutes
 
-
 **Goal:** Collect the first five minutes of a ticket on CL3 with one script, and let scripts decode what you searched by hand on Day 1 and Day 2: the Win32 app state, the policy values per provider and the MDM client errors.
 
 **Why:** A log viewer – OneTrace, CMTrace, the Intune Debug Toolkit – shows you one device, line by line. A script answers one question the same way on every device, decodes numbers into words and runs where no tool is installed. This lab uses the scripts from the [Toolbox](https://github.com/happelm/MDDMI-TS/tree/main/Toolbox/Diagnostics) on the objects you built in Labs 4.1, 5.1 and 6.2.
