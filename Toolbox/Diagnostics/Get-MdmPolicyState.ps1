@@ -72,6 +72,7 @@ foreach ($e in (Get-ChildItem 'HKLM:\SOFTWARE\Microsoft\Enrollments' -ErrorActio
 
 if (-not (Test-Path "$pm\providers")) { Write-Warning 'PolicyManager\providers not found - run elevated on an MDM-enrolled device.'; return }
 
+$appliedSkipped = 0
 $rows = foreach ($prov in (Get-ChildItem "$pm\providers" -ErrorAction SilentlyContinue)) {
     $guid = $prov.PSChildName
     if (-not $AllProviders -and -not $enrollments[$guid.ToUpper()]) { continue }
@@ -89,7 +90,7 @@ $rows = foreach ($prov in (Get-ChildItem "$pm\providers" -ErrorAction SilentlyCo
             elseif ($winner -and $winner -eq $guid) { $state = 'Applied'; $c = '(not mirrored)' }
             elseif ($winner) { $state = 'Overridden'; $c = '(other provider)' }
             else { $state = 'Differs' }
-            if ($DifferencesOnly -and $state -eq 'Applied') { continue }
+            if ($DifferencesOnly -and $state -eq 'Applied') { $appliedSkipped++; continue }
             [pscustomobject]@{
                 Area            = $a
                 Setting         = $name
@@ -104,7 +105,11 @@ $rows = foreach ($prov in (Get-ChildItem "$pm\providers" -ErrorAction SilentlyCo
     }
 }
 
-if (-not $rows) { Write-Host 'No matching Policy CSP values found.'; return }
+if (-not $rows) {
+    if ($appliedSkipped) { Write-Host "No differences: all $appliedSkipped Policy CSP values are Applied." }
+    else { Write-Host 'No matching Policy CSP values found.' }
+    return
+}
 if ($PassThru) { return $rows }
 if ($GridView) { $rows | Out-GridView -Title 'PolicyManager: provider vs current' -Wait }
 else { $rows | Format-Table State, Area, Setting, ProviderValue, CurrentValue, Enrollment -AutoSize }
