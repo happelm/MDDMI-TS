@@ -37,7 +37,7 @@ All scripts are read-only. They change nothing on CL3.
    PowerShell.exe -ExecutionPolicy Bypass -File C:\Toolbox\Diagnostics\Invoke-IntuneTriage.ps1 -IncludeMdmDiagnostics
    ```
 
-3. The script opens `IntuneTriage.html` in Edge at the end (folder `C:\Temp\IntuneTriage_<computer>_<time>`; with `-NoOpen` it does not). Read **Findings** first, then compare each section with what you found by hand:
+3. Open `IntuneTriage.html` with the `file:///` link the script prints at the end (**Ctrl**+click in Windows Terminal, or paste it into the browser). Read **Findings** first, then compare each section with what you found by hand:
 
    | Section | You saw it by hand in |
    |---|---|
