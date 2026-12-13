@@ -15,7 +15,11 @@
 
     To force a re-evaluation use the on-demand remediation from Lab 6.2 - this script never changes anything.
 
-    Status: DRAFT - not yet run in the course environment.
+    TargetType (User/Device) comes from the state message and is the assignment target. StoredUnder only says
+    under which registry key the IME keeps the state: on CL3 with a signed-in user, device-assigned apps were
+    kept under the user's key as well (observation 2026-12-13).
+
+    Status: DRAFT - first run on CL3 2026-12-13 (decoding OK; Scope column replaced by StoredUnder/TargetType).
 
 .PARAMETER AppId
     Only show this Intune app ID (the GUID at the end of the app's URL in the Intune admin center).
@@ -134,7 +138,9 @@ if (-not (Test-Path $root)) {
 
 $result = foreach ($target in (Get-ChildItem -Path $root -ErrorAction Stop | Where-Object { $_.PSChildName -match $guidPattern })) {
     $targetId = $target.PSChildName
-    $scope = if ($targetId -eq $deviceGuid) { 'Device' } else { 'User' }
+    # Key owner, not the assignment: on CL3 (2026-12-13) device-assigned apps sat under the signed-in
+    # user's key too. The assignment target is TargetType in the state message.
+    $storedUnder = if ($targetId -eq $deviceGuid) { 'Device key' } else { 'User key' }
     $grsKey = Join-Path $target.PSPath 'GRS'
     $grsText = ''
     if (Test-Path $grsKey) {
@@ -159,7 +165,7 @@ $result = foreach ($target in (Get-ChildItem -Path $root -ErrorAction Stop | Whe
         $hex = ConvertTo-HexCode $errRaw
 
         $row = [pscustomobject]@{
-            Scope            = $scope
+            StoredUnder      = $storedUnder
             TargetId         = $targetId
             AppId            = $id
             AppName          = $appNames[$id]
@@ -189,4 +195,4 @@ if ($ExportCsv) {
 }
 if ($PassThru) { return $result }
 if ($GridView) { $result | Out-GridView -Title 'Win32 app state (IME registry)' }
-else { $result | Format-Table Scope, AppName, AppId, ComplianceState, EnforcementState, ErrorCode, GrsEntry -AutoSize }
+else { $result | Format-Table TargetType, AppName, AppId, ComplianceState, EnforcementState, ErrorCode, GrsEntry -AutoSize }

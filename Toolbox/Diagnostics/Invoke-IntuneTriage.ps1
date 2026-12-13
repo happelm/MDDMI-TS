@@ -176,7 +176,7 @@ $html = @"
 <h2>Intune Management Extension</h2>$(ConvertTo-HtmlTable $imeRows Item, Value)
 <h3>IME logs (last $Hours h)</h3>$(ConvertTo-HtmlTable $logSummary Log, NewestEntry, Errors, Warnings)
 <h3>Newest IME errors</h3>$(ConvertTo-HtmlTable ($logErrors | Sort-Object Time -Descending | Select-Object -First 25) Time, Log, Component, Message)
-<h2>Win32 apps</h2>$(ConvertTo-HtmlTable $apps Scope, AppName, AppId, ComplianceState, EnforcementState, ErrorCode, ErrorText, GrsEntry)
+<h2>Win32 apps</h2>$(ConvertTo-HtmlTable $apps TargetType, AppName, AppId, ComplianceState, EnforcementState, ErrorCode, ErrorText, GrsEntry)
 <h2>MDM client events (last $Hours h)</h2>$(ConvertTo-HtmlTable $mdm Count, Id, Level, CspUri, Result, Last)
 </body></html>
 "@

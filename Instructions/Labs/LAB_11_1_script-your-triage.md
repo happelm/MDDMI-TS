@@ -56,7 +56,7 @@ All scripts are read-only. They change nothing on CL3.
    PowerShell.exe -ExecutionPolicy Bypass -File C:\Toolbox\Diagnostics\Get-Win32AppState.ps1 -GridView
    ```
 
-6. Find `etcX-CMTrace` (the app ID from Lab 5.1). Read `Scope`, `ComplianceState`, `EnforcementState`, `ErrorCode` and `GrsEntry`. The key behind each row is the one you opened in `regedit` in Lab 5.1 – the script only decodes the JSON in it.
+6. Find `etcX-CMTrace` (the app ID from Lab 5.1). Read `TargetType`, `ComplianceState`, `EnforcementState`, `ErrorCode` and `GrsEntry`. The key behind each row is the one you opened in `regedit` in Lab 5.1 – the script only decodes the JSON in it.
 
 7. Open `AppWorkload.log` in a log viewer and highlight the same app ID. The script tells you **what** the state is; the log tells you **why** and **when**.
 
@@ -68,9 +68,9 @@ All scripts are read-only. They change nothing on CL3.
    PowerShell.exe -ExecutionPolicy Bypass -File C:\Toolbox\Diagnostics\Get-MdmPolicyState.ps1 -Area Start
    ```
 
-9. Find `HideRecentlyAddedApps`. Is `ProviderGuid` one of your two enrollment GUIDs from Lab 3.1? Does `CurrentValue` match `ProviderValue`?
+9. Find `HideRecentlyAddedApps`. Is `ProviderGuid` one of your two enrollment GUIDs from Lab 3.1? Does `State` say `Applied`? For many settings `current` keeps no value, only `<setting>_WinningProvider` – then `CurrentValue` reads `(not mirrored)` and the winning provider decides.
 
-10. Run the script once more without `-Area` and with `-DifferencesOnly`. Every row is a setting where the value in effect is not the value this provider sent.
+10. Run the script once more without `-Area` and with `-DifferencesOnly`. Every row is a setting where another provider wins (`Overridden`) or the value in effect is not the value this provider sent (`Differs`).
 
 ### Part E – MDM client errors
 

@@ -11,10 +11,10 @@
     Sources (Microsoft Learn):
     - Collect MDM logs: https://learn.microsoft.com/windows/client-management/mdm-collect-logs
     - Diagnose MDM enrollment (event IDs 75 and 76): https://learn.microsoft.com/windows/client-management/mdm-diagnose-enrollment
-    - Message format "CSP URI: (...), Result: (...)": example in
+    - Message format "CSP URI: (...), Result: (...)" (localized, e.g. German "CSP-URI: (...), Ergebnis: (...)"): example in
       https://learn.microsoft.com/troubleshoot/mem/intune/device-management/remotewipe-fails-sending-dowipe-command
 
-    Status: DRAFT - not yet run in the course environment.
+    Status: DRAFT - first run on a German CL3 2026-12-13; localized message parsing fixed after that run.
 
 .PARAMETER Hours
     How far back to read. Default 24.
@@ -62,9 +62,13 @@ if (-not $events) { Write-Host "No errors$(if ($IncludeWarnings) { ' or warnings
 $rows = foreach ($ev in $events) {
     $msg = $ev.Message
     $uri = ''; $res = ''
-    if ($msg -match 'CSP URI: \(([^)]*)\)') { $uri = $Matches[1] }
-    if ($msg -match 'Result: \((.*?)\)\.?\s*$') { $res = $Matches[1] }
-    elseif ($msg -match 'Result: \(([^)]*)\)') { $res = $Matches[1] }
+    # Message text is localized (German: 'CSP-URI: (...)', 'Ergebnis: (...)'), so match the URI by its
+    # shape and the result by the last '(...)' after a label, then fall back to the first hex code.
+    if ($msg -match 'CSP[- ]?URI\s*:\s*\(([^)]*)\)') { $uri = $Matches[1] }
+    elseif ($msg -match '(\./(?:Device|User|Vendor)/[^\s,()"'']+)') { $uri = $Matches[1].TrimEnd('.', ';') }
+    if ($msg -match '(?:Result|Ergebnis)\s*:\s*\((.*?)\)\.?\s*$') { $res = $Matches[1] }
+    elseif ($msg -match '(?:Result|Ergebnis)\s*:\s*\(([^)]*)\)') { $res = $Matches[1] }
+    elseif ($msg -match '(0x[0-9A-Fa-f]{1,8})\b') { $res = $Matches[1] }
     [pscustomobject]@{
         Time    = $ev.TimeCreated
         Id      = $ev.Id

@@ -12,15 +12,26 @@
     Only Policy CSP settings live under PolicyManager. Settings of other CSPs (for example Config Refresh in
     the DMClient CSP, BitLocker, Firewall) are not shown - see Lab 4.1.
 
-    Status: DRAFT - not yet run in the course environment.
-    VERIFY: helper values next to a setting (names ending in _ProviderSet, _WinningProvider, _LastWrite) are
-    skipped, and _WinningProvider is shown when present - confirm on CL3.
+    State per row:
+      Applied    - current value = provider value, or current\device holds no value for the setting but names
+                   this provider as <setting>_WinningProvider (seen on CL3 for ADMX-backed settings, Kerberos,
+                   SecureBoot, AllowTelemetry and more: current then holds only _ProviderSet/_WinningProvider)
+      Overridden - another provider is <setting>_WinningProvider
+      Differs    - current value differs, or the setting has no trace in current\device yet
+
+    Only providers that belong to an MDM server enrollment (Enrollments key with ProviderID) are listed;
+    -AllProviders adds the others (on CL3: power 'knobs' written by non-MDM providers).
+
+    Status: DRAFT - first run on CL3 2026-12-13; State logic added after that run.
 
 .PARAMETER Area
     Only this area, for example Start or Experience.
 
 .PARAMETER DifferencesOnly
-    Only rows where the provider value and the current value differ.
+    Only rows whose State is not Applied.
+
+.PARAMETER AllProviders
+    Also list PolicyManager providers that are not an MDM server enrollment.
 
 .PARAMETER PassThru
     Return the objects instead of a formatted table (used by Invoke-IntuneTriage.ps1).
@@ -35,12 +46,13 @@
 param(
     [string]$Area,
     [switch]$DifferencesOnly,
+    [switch]$AllProviders,
     [switch]$GridView,
     [switch]$PassThru
 )
 
 $pm = 'HKLM:\SOFTWARE\Microsoft\PolicyManager'
-$helperPattern = '_(ProviderSet|WinningProvider|LastWrite)$'
+$helperPattern = '_(ProviderSet|WinningProvider|LastWrite|ADMXInstanceData)$'
 
 function Get-Values {
     param([string]$Path)
@@ -62,6 +74,7 @@ if (-not (Test-Path "$pm\providers")) { Write-Warning 'PolicyManager\providers n
 
 $rows = foreach ($prov in (Get-ChildItem "$pm\providers" -ErrorAction SilentlyContinue)) {
     $guid = $prov.PSChildName
+    if (-not $AllProviders -and -not $enrollments[$guid.ToUpper()]) { continue }
     $devRoot = Join-Path $prov.PSPath 'default\Device'
     if (-not (Test-Path $devRoot)) { continue }
     foreach ($areaKey in (Get-ChildItem $devRoot -ErrorAction SilentlyContinue)) {
@@ -70,16 +83,20 @@ $rows = foreach ($prov in (Get-ChildItem "$pm\providers" -ErrorAction SilentlyCo
         $sent = Get-Values $areaKey.PSPath
         $current = Get-Values "$pm\current\device\$a"
         foreach ($name in ($sent.Keys | Where-Object { $_ -notmatch $helperPattern } | Sort-Object)) {
-            $s = $sent[$name]; $c = $current[$name]
-            $same = ("$s" -eq "$c")
-            if ($DifferencesOnly -and $same) { continue }
+            $s = "$($sent[$name])"; $c = "$($current[$name])"
+            $winner = "$($current["$($name)_WinningProvider"])"
+            if ($current.ContainsKey($name)) { $state = if ($s -eq $c) { 'Applied' } else { 'Differs' } }
+            elseif ($winner -and $winner -eq $guid) { $state = 'Applied'; $c = '(not mirrored)' }
+            elseif ($winner) { $state = 'Overridden'; $c = '(other provider)' }
+            else { $state = 'Differs' }
+            if ($DifferencesOnly -and $state -eq 'Applied') { continue }
             [pscustomobject]@{
                 Area            = $a
                 Setting         = $name
-                ProviderValue   = "$s"
-                CurrentValue    = "$c"
-                Match           = $same
-                WinningProvider = "$($current["$($name)_WinningProvider"])"
+                ProviderValue   = $s
+                CurrentValue    = $c
+                State           = $state
+                WinningProvider = $winner
                 ProviderGuid    = $guid
                 Enrollment      = $enrollments[$guid.ToUpper()]
             }
@@ -90,4 +107,4 @@ $rows = foreach ($prov in (Get-ChildItem "$pm\providers" -ErrorAction SilentlyCo
 if (-not $rows) { Write-Host 'No matching Policy CSP values found.'; return }
 if ($PassThru) { return $rows }
 if ($GridView) { $rows | Out-GridView -Title 'PolicyManager: provider vs current' }
-else { $rows | Format-Table Area, Setting, ProviderValue, CurrentValue, Match, Enrollment -AutoSize }
+else { $rows | Format-Table State, Area, Setting, ProviderValue, CurrentValue, Enrollment -AutoSize }

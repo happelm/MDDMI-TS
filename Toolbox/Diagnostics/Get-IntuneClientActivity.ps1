@@ -13,8 +13,10 @@
       settings that never reached PolicyManager.
 
     Status per row:
-      Applied   - delivered value = value in effect, no error in the log
-      Differs   - delivered value <> value in effect (another provider, a conflict, or not applied yet)
+      Applied    - delivered value = value in effect, or current\device holds no value but names this
+                   enrollment as _WinningProvider (common for ADMX-backed and many other settings)
+      Overridden - current\device names another provider as _WinningProvider (conflict)
+      Differs    - delivered value <> value in effect, or no trace in current\device (not applied yet)
       Error     - the newest log entry for this URI is an error (see Detail)
       Logged    - CSP outside PolicyManager, newest log entry is not an error
 
@@ -26,9 +28,12 @@
 
     Sources (Microsoft Learn): Diagnose MDM failures in Windows; Collect MDM logs; Policy CSP.
     Message format "CSP URI: (...), Result: (...)": example in "Remote wipe fails when sending doWipe command".
-    Status: DRAFT - not yet run in the course environment.
-    VERIFY: user-scope values (PolicyManager per user SID) are not read yet; helper values (_ProviderSet,
-    _WinningProvider, _LastWrite) are skipped - confirm on CL3.
+    Only providers that belong to an MDM server enrollment (Enrollments key with ProviderID) are read;
+    -AllProviders adds the others (seen on CL3: power 'knobs' written by non-MDM providers).
+
+    Status: DRAFT - first run on CL3 2026-12-13; status logic (_WinningProvider) and localized log parsing
+    fixed after that run.
+    VERIFY: user-scope values (PolicyManager per user SID) are not read yet.
 
 .PARAMETER Hours
     How far back to read the event logs. Default 72.
@@ -37,7 +42,10 @@
     Only this Policy CSP area, for example Start. Log entries for other areas are skipped too.
 
 .PARAMETER ErrorsOnly
-    Only rows with status Error or Differs.
+    Only rows with status Error, Overridden or Differs.
+
+.PARAMETER AllProviders
+    Also read PolicyManager providers that are not an MDM server enrollment.
 
 .PARAMETER AdminLogOnly
     Read only the Admin event log (errors and warnings). Default: Admin and Operational.
@@ -63,13 +71,14 @@ param(
     [string]$Area,
     [switch]$ErrorsOnly,
     [switch]$AdminLogOnly,
+    [switch]$AllProviders,
     [string]$ExportCsv,
     [switch]$GridView,
     [switch]$PassThru
 )
 
 $pm = 'HKLM:\SOFTWARE\Microsoft\PolicyManager'
-$helperPattern = '_(ProviderSet|WinningProvider|LastWrite)$'
+$helperPattern = '_(ProviderSet|WinningProvider|LastWrite|ADMXInstanceData)$'
 $logBase = 'Microsoft-Windows-DeviceManagement-Enterprise-Diagnostics-Provider'
 
 function Get-RegValues {
@@ -105,10 +114,15 @@ foreach ($log in $logs) {
     foreach ($ev in $events) {
         $msg = $ev.Message
         if (-not $msg) { continue }
-        foreach ($m in [regex]::Matches($msg, '\./(?:Device|User|Vendor)/[^\s,()"'']+')) {
-            $uri = $m.Value.TrimEnd('.', ';')
+        # Prefer the labelled 'CSP URI: (...)' (localized: 'CSP-URI'), because URIs can contain spaces
+        # (./Vendor/MSFT/DMClient/Provider/MS DM Server/...); fall back to the URI shape.
+        $found = @([regex]::Matches($msg, 'CSP[- ]?URI\s*:\s*\(([^)]*)\)') | ForEach-Object { $_.Groups[1].Value })
+        if (-not $found) { $found = @([regex]::Matches($msg, '\./(?:Device|User|Vendor)/[^\s,()"'']+') | ForEach-Object { $_.Value }) }
+        foreach ($m in $found) {
+            $uri = $m.TrimEnd('.', ';')
             $result = ''
-            if ($msg -match 'Result:\s*\((.*?)\)') { $result = $Matches[1] }
+            if ($msg -match '(?:Result|Ergebnis)\s*:\s*\((.*?)\)\.?\s*$') { $result = $Matches[1] }
+            elseif ($msg -match '(?:Result|Ergebnis)\s*:\s*\(([^)]*)\)') { $result = $Matches[1] }
             $isError = ($ev.Level -eq 2)
             $info = $uriInfo[$uri]
             if (-not $info) {
@@ -138,6 +152,9 @@ $seenKeys = @{}
 if (Test-Path "$pm\providers") {
     foreach ($prov in (Get-ChildItem "$pm\providers" -ErrorAction SilentlyContinue)) {
         $guid = $prov.PSChildName
+        # Only MDM server enrollments (ProviderID set, e.g. 'MS DM Server' for Intune). Other providers
+        # (provisioning packages, OEM power 'knobs') are not Intune and are skipped unless -AllProviders.
+        if (-not $AllProviders -and -not $enrollments[$guid.ToUpper()]) { continue }
         $devRoot = Join-Path $prov.PSPath 'default\Device'
         if (-not (Test-Path $devRoot)) { continue }
         foreach ($areaKey in (Get-ChildItem $devRoot -ErrorAction SilentlyContinue)) {
@@ -145,12 +162,23 @@ if (Test-Path "$pm\providers") {
             if ($Area -and $a -ne $Area) { continue }
             $sent = Get-RegValues $areaKey.PSPath
             $current = Get-RegValues "$pm\current\device\$a"
+            $currentHas = @{}
+            foreach ($n in $current.Keys) { $currentHas[$n] = $true }
             foreach ($name in ($sent.Keys | Where-Object { $_ -notmatch $helperPattern } | Sort-Object)) {
                 $key = "$a/$name"
                 $seenKeys[$key] = $true
                 $s = "$($sent[$name])"; $c = "$($current[$name])"
+                $winner = "$($current[$name + '_WinningProvider'])"
                 $log = $byPolicyKey[$key]
-                $status = if ($log -and $log.LastIsError) { 'Error' } elseif ($s -eq $c) { 'Applied' } else { 'Differs' }
+                # CL3 2026-12-13: for many settings (ADMX-backed, Kerberos, SecureBoot, AllowTelemetry ...)
+                # current\device holds only _ProviderSet/_WinningProvider and no value. Then the winning
+                # provider tells whether this delivery is the one in effect.
+                $note = ''
+                if ($log -and $log.LastIsError) { $status = 'Error' }
+                elseif ($currentHas[$name]) { $status = if ($s -eq $c) { 'Applied' } else { 'Differs' } }
+                elseif ($winner -and $winner -eq $guid) { $status = 'Applied'; $c = '(not mirrored)'; $note = 'winning provider' }
+                elseif ($winner) { $status = 'Overridden'; $c = '(other provider)'; $note = "winning provider $winner" }
+                else { $status = 'Differs'; $note = 'not in current' }
                 $rows.Add([pscustomobject]@{
                     Channel    = 'MDM'
                     Kind       = 'Policy CSP'
@@ -161,7 +189,7 @@ if (Test-Path "$pm\providers") {
                     Status     = $status
                     LastLogged = if ($log) { $log.Last } else { $null }
                     LogErrors  = if ($log) { $log.Errors } else { 0 }
-                    Detail     = if ($log) { $log.LastResult } else { '' }
+                    Detail     = (@($note, $(if ($log) { $log.LastResult })) | Where-Object { $_ }) -join '; '
                     Enrollment = $enrollments[$guid.ToUpper()]
                     Uri        = if ($log) { $log.Uri } else { "./Device/Vendor/MSFT/Policy/Config/$a/$name" }
                 })
@@ -201,7 +229,7 @@ foreach ($i in ($uriInfo.Values | Sort-Object Uri)) {
 }
 
 $all = $rows
-if ($ErrorsOnly) { $all = @($rows | Where-Object { $_.Status -in 'Error', 'Differs' }) }
+if ($ErrorsOnly) { $all = @($rows | Where-Object { $_.Status -in 'Error', 'Overridden', 'Differs' }) }
 
 $c = $rows | Group-Object Status | ForEach-Object { '{0}={1}' -f $_.Name, $_.Count }
 Write-Host ('MDM channel: {0} rows ({1}); event logs read for the last {2} h.' -f $rows.Count, ($c -join ', '), $Hours)
@@ -217,4 +245,4 @@ if ($ExportCsv) {
 }
 if ($PassThru) { return $all }
 if ($GridView) { $all | Out-GridView -Title 'Intune client activity - MDM channel' }
-else { $all | Sort-Object @{ e = { @{ Error = 0; Differs = 1; Applied = 2; Logged = 3 }[$_.Status] } }, Area, Setting | Format-Table Status, Kind, Area, Setting, Delivered, InEffect, LastLogged, Detail -AutoSize }
+else { $all | Sort-Object @{ e = { @{ Error = 0; Overridden = 1; Differs = 2; Applied = 3; Logged = 4 }[$_.Status] } }, Area, Setting | Format-Table Status, Kind, Area, Setting, Delivered, InEffect, LastLogged, Detail -AutoSize }
