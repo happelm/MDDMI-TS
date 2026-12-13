@@ -40,7 +40,6 @@ Web pages in the lab guide that look things up. They live in the `Builders` fold
 |---|---|
 | [Remediation results](https://happelm.github.io/MDDMI-TS/Toolbox/Builders/remediation-results.html) | Signs in (delegated) and loads `deviceRunStates` of one remediation for all devices. Splits `key=value` outputs into columns, counts findings, filters, CSV export. Sample data without sign-in. Needs the app registration below. |
 | [Device triage](https://happelm.github.io/MDDMI-TS/Toolbox/Builders/device-triage.html) | Signs in (delegated) and triages one device by name or user from the service side: compliance policy states with the failing settings and error codes, configuration profile status, app install status, remediation states, remote actions, device facts. Findings, tiles, charts, **Download HTML report** for the ticket. Sample data without sign-in. Same app registration as Remediation results, plus two permissions. |
-| [Error code decoder](https://happelm.github.io/MDDMI-TS/Toolbox/Builders/error-code-decoder.html) | Hex/decimal conversion, HRESULT facility and code, lookup in the Learn tables for app installation, Windows enrollment, device registration and Conditional Access; Win32 app state numbers. |
 
 ### App registration for Remediation results
 

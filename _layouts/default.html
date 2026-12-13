@@ -90,8 +90,6 @@
         {% if rrv %}<li><a href="{{ rrv.url | relative_url }}"{% if rrv.url == page.url %} class="active"{% endif %}>Remediation results</a></li>{% endif %}
         {% assign dtr = site.pages | where_exp: "p", "p.path == 'Toolbox/Builders/device-triage.html'" | first %}
         {% if dtr %}<li><a href="{{ dtr.url | relative_url }}"{% if dtr.url == page.url %} class="active"{% endif %}>Device triage</a></li>{% endif %}
-        {% assign ecd = site.pages | where_exp: "p", "p.path == 'Toolbox/Builders/error-code-decoder.html'" | first %}
-        {% if ecd %}<li><a href="{{ ecd.url | relative_url }}"{% if ecd.url == page.url %} class="active"{% endif %}>Error code decoder</a></li>{% endif %}
       </ul>
       <h4>Reference</h4>
       <ul>
