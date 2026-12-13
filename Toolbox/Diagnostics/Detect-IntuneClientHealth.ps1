@@ -11,7 +11,7 @@
     Package settings: run as System (logged-on credentials: No), 64-bit PowerShell: Yes, signature check: No.
 
     Win32 app state decoding: community source (MSEndpointMgr, "Win32 app state messages demystified", 2023).
-    Status: DRAFT - not yet run in the course environment.
+    Status: Tested on CL3 in the training tenant, 2026-12-13.
 #>
 
 $hours = 24

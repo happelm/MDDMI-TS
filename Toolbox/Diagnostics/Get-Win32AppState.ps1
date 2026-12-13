@@ -19,7 +19,7 @@
     under which registry key the IME keeps the state: on CL3 with a signed-in user, device-assigned apps were
     kept under the user's key as well (observation 2026-12-13).
 
-    Status: DRAFT - first run on CL3 2026-12-13 (decoding OK; Scope column replaced by StoredUnder/TargetType).
+    Status: Tested on CL3 in the training tenant, 2026-12-13.
 
 .PARAMETER AppId
     Only show this Intune app ID (the GUID at the end of the app's URL in the Intune admin center).

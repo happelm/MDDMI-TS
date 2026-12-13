@@ -9,7 +9,6 @@ lab:
 
 **Estimated time:** 35 minutes
 
-> **Draft:** This lab is new and has not been run in this environment yet. If a step behaves differently, tell the trainer.
 
 **Goal:** Turn a diagnostic check into a sensor that runs on every device: a remediation package with a detection script only, whose one-line output you read in the admin center. Then build your own sensor and evaluate its results for many devices at once.
 

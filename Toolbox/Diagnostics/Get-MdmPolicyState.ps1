@@ -22,7 +22,7 @@
     Only providers that belong to an MDM server enrollment (Enrollments key with ProviderID) are listed;
     -AllProviders adds the others (on CL3: power 'knobs' written by non-MDM providers).
 
-    Status: DRAFT - first run on CL3 2026-12-13; State logic added after that run.
+    Status: Tested on CL3 in the training tenant, 2026-12-13.
 
 .PARAMETER Area
     Only this area, for example Start or Experience.

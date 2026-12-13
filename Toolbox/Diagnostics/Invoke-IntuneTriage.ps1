@@ -18,7 +18,7 @@
 
     HTML report: status tiles, findings by severity, inline SVG charts (no internet needed).
 
-    Status: DRAFT - not yet run in the course environment.
+    Status: Tested on CL3 in the training tenant, 2026-12-13.
 
 .PARAMETER Hours
     Time window for log errors and MDM events. Default 24.

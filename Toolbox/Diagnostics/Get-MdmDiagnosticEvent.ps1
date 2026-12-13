@@ -14,7 +14,7 @@
     - Message format "CSP URI: (...), Result: (...)" (localized, e.g. German "CSP-URI: (...), Ergebnis: (...)"): example in
       https://learn.microsoft.com/troubleshoot/mem/intune/device-management/remotewipe-fails-sending-dowipe-command
 
-    Status: DRAFT - first run on a German CL3 2026-12-13; localized message parsing fixed after that run.
+    Status: Tested on CL3 in the training tenant, 2026-12-13.
 
 .PARAMETER Hours
     How far back to read. Default 24.

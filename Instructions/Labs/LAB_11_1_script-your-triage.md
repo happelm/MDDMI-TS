@@ -9,7 +9,6 @@ lab:
 
 **Estimated time:** 45 minutes
 
-> **Draft:** This lab is new and has not been run in this environment yet. If a step behaves differently, tell the trainer.
 
 **Goal:** Collect the first five minutes of a ticket on CL3 with one script, and let scripts decode what you searched by hand on Day 1 and Day 2: the Win32 app state, the policy values per provider and the MDM client errors.
 

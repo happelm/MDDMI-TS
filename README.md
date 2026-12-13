@@ -28,9 +28,9 @@ Scripts and remediations, compliance and Conditional Access, SSO and Microsoft E
 | 6.2 | [Force the reinstall of a required app](Instructions/Labs/LAB_06_2_force-the-reinstall-of-a-required-app.md) | 25 min |
 | 7.1 | [Trace a compliance block](Instructions/Labs/LAB_07_1_trace-a-compliance-block.md) | 30 min |
 | 8.1 | [Windows Hello and cloud Kerberos](Instructions/Labs/LAB_08_1_windows-hello-and-cloud-kerberos.md) | 10 min |
-| 11.1 | [Script your triage](Instructions/Labs/LAB_11_1_script-your-triage.md) (draft) | 45 min |
-| 11.2 | [Build a client health sensor](Instructions/Labs/LAB_11_2_build-a-client-health-sensor.md) (draft) | 35 min |
-| 11.3 | [Troubleshoot with Microsoft Graph](Instructions/Labs/LAB_11_3_troubleshoot-with-microsoft-graph.md) (draft, optional) | 30 min |
+| 11.1 | [Script your triage](Instructions/Labs/LAB_11_1_script-your-triage.md) | 45 min |
+| 11.2 | [Build a client health sensor](Instructions/Labs/LAB_11_2_build-a-client-health-sensor.md) | 35 min |
+| 11.3 | [Troubleshoot with Microsoft Graph](Instructions/Labs/LAB_11_3_troubleshoot-with-microsoft-graph.md) (optional) | 30 min |
 | 11.4 | [Final case: partner breaks, you fix](Instructions/Labs/LAB_11_4_final-case-partner-breaks-you-fix.md) (draft, if time permits) | 30 min |
 
 ### Review questions
@@ -52,15 +52,15 @@ Summary of each day with sources – the slide content in reading form.
 
 ### Toolbox
 
-[Toolbox](https://github.com/happelm/MDDMI-TS/tree/main/Toolbox) – read-only diagnostics scripts from Module 11 to take home (draft)
+[Toolbox](https://github.com/happelm/MDDMI-TS/tree/main/Toolbox) – read-only diagnostics scripts from Module 11 to take home
 
 **Builders**
 
-[Sensor builder](https://happelm.github.io/MDDMI-TS/Toolbox/Builders/sensor-builder.html) – pick checks for Windows devices; builds the detection script of a sensor: a remediation package without remediation script that reports one line per device (draft).
+[Sensor builder](https://happelm.github.io/MDDMI-TS/Toolbox/Builders/sensor-builder.html) – pick checks for Windows devices; builds the detection script of a sensor: a remediation package without remediation script that reports one line per device.
 
 **Tools**
 
-[Remediation results](https://happelm.github.io/MDDMI-TS/Toolbox/Builders/remediation-results.html) – signs in with your account and shows the results of a remediation or sensor for every device from Microsoft Graph; outputs written as key=value become columns you can filter and count (draft, needs an app registration – see the Toolbox README).
+[Remediation results](https://happelm.github.io/MDDMI-TS/Toolbox/Builders/remediation-results.html) – signs in with your account and shows the results of a remediation or sensor for every device from Microsoft Graph; outputs written as key=value become columns you can filter and count (needs an app registration – see the Toolbox README).
 
 [Device triage](https://happelm.github.io/MDDMI-TS/Toolbox/Builders/device-triage.html) – signs in with your account and triages one device from Microsoft Graph for the help desk: compliance with failing settings, configuration profile status, app install status, remediations and remote actions, with findings and a downloadable HTML report (draft, same app registration as Remediation results – see the Toolbox README).
 

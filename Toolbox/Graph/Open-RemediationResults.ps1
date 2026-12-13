@@ -14,7 +14,7 @@
 
     The app registration itself is created once per tenant - see the Toolbox README.
 
-    Status: DRAFT - not yet run in the course environment.
+    Status: Tested on CL3 in the training tenant, 2026-12-13.
 
 .PARAMETER AppName
     Optional: display name of the app registration, if you don't want to find it by its redirect URI.

@@ -11,7 +11,6 @@ lab:
 
 **Estimated time:** 30 minutes – optional
 
-> **Draft:** Parts B and C are new and have not been run in this environment yet. If a step behaves differently, tell the trainer.
 
 **Goal:** Answer the service-side questions of a support ticket for CL3 in Graph Explorer – which device and which objects, what Intune knows about the app, the remediation and the enrollment, which remote action arrived, and what changed.
 
