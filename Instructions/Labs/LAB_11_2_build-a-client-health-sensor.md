@@ -69,7 +69,7 @@ lab:
 
 **Why detection only:** A sensor that also fixes things is a remediation with a bigger blast radius. Keep diagnosis and repair apart: the sensor finds the devices, a targeted remediation – like the on-demand one in Lab 6.2 – fixes them.
 
-**Remediation results:** The page signs you in with your own account (delegated `DeviceManagementScripts.Read.All`) and reads `deviceRunStates` directly from Graph in your browser – with paging for large fleets. Tenant ID and client ID stay in your browser only. The trainer creates the app registration once per tenant; the steps are in the [Toolbox README](https://github.com/happelm/MDDMI-TS/tree/main/Toolbox#app-registration-for-remediation-results). [Lab 11.3](LAB_11_3_troubleshoot-with-microsoft-graph.html) (optional) shows the raw call in Graph Explorer. The same data as a PowerShell grid view, for several packages at once: `C:\Toolbox\Graph\Get-RemediationResults.ps1 -Name 'etc*-Sensor2'`.
+**Remediation results:** The page signs you in with your own account (delegated `DeviceManagementScripts.Read.All`) and reads `deviceRunStates` directly from Graph in your browser – with paging for large fleets. Tenant ID and client ID stay in your browser only. The trainer creates the app registration once per tenant; the steps are in the [Toolbox README](https://github.com/happelm/MDDMI-TS/tree/main/Toolbox#app-registration-for-remediation-results). [Lab 11.3](LAB_11_3_troubleshoot-with-microsoft-graph.html) (optional) shows the raw call in Graph Explorer.
 
 **Why key=value:** The Sensor builder writes every finding and fact as `key=value`. That is what lets the script and the Remediation results page split one output line into columns you can filter and sort – keep that pattern when you write your own checks.
 

@@ -62,7 +62,7 @@ Summary of each day with sources – the slide content in reading form.
 
 [Remediation results](https://happelm.github.io/MDDMI-TS/Toolbox/Builders/remediation-results.html) – signs in with your account and shows the results of a remediation or sensor for every device from Microsoft Graph; outputs written as key=value become columns you can filter and count (needs an app registration – see the Toolbox README).
 
-[Device triage](https://happelm.github.io/MDDMI-TS/Toolbox/Builders/device-triage.html) – signs in with your account and triages one device from Microsoft Graph for the help desk: compliance with failing settings, configuration profile status, app install status, remediations and remote actions, with findings and a downloadable HTML report (draft, same app registration as Remediation results – see the Toolbox README).
+[Device triage](https://happelm.github.io/MDDMI-TS/Toolbox/Builders/device-triage.html) – signs in with your account and triages one device from Microsoft Graph for the help desk: compliance with failing settings, configuration profile status, app install status, remediations and remote actions, with findings and a downloadable HTML report (same app registration as Remediation results – see the Toolbox README).
 
 
 ### Appendix

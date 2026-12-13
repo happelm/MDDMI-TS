@@ -20,9 +20,8 @@ They do not replace a log viewer. Read logs with OneTrace, CMTrace or the Intune
 | File | Lab | Purpose | Example |
 |---|---|---|---|
 | `Graph/Open-RemediationResults.ps1` | 11.2 | Finds tenant ID and client ID for the Remediation results page (tenant from your sign-in, client ID of the app registration with the page as SPA redirect URI – any name; `-AppName` to pick one by name), prints both and opens the page filled in. Delegated `Application.Read.All`. | `.\Open-RemediationResults.ps1` |
-| `Graph/Get-RemediationResults.ps1` | – | Last result of one or more remediations or sensors for every device (`deviceRunStates`), with the `key=value` parts of the detection output as columns (numbers filterable), finding counts and CSV. Signs in with your own account through Microsoft Graph PowerShell (`Connect-MgGraph`, delegated `DeviceManagementScripts.Read.All`) – no app registration. Installs `Microsoft.Graph.Authentication` for the current user if missing. | `.\Get-RemediationResults.ps1 -Name 'etc*-Sensor2' -ExportCsv` |
 
-The first sign-in may ask for consent to `Application.Read.All` / `DeviceManagementScripts.Read.All` for the app **Microsoft Graph Command Line Tools**; without admin consent for the tenant, users without admin rights are blocked there.
+The first sign-in may ask for consent to `Application.Read.All` for the app **Microsoft Graph Command Line Tools**; without admin consent for the tenant, users without admin rights are blocked there.
 
 ## Builders
 
