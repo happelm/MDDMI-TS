@@ -23,8 +23,14 @@
     The device knows CSP URIs, not Intune profile names. To find the profile behind a setting, use the
     admin center (device -> Device configuration) or Graph (Lab 11.3).
 
-    Part 2 - IME channel (Win32 apps, platform scripts, remediations) is planned and will be added after
-    validation against real IME logs.
+    Part 2 - IME channel (not with -Area, off with -SkipIme):
+    - Win32 apps from Get-Win32AppState.ps1 (same folder): desired vs actual state, error code.
+    - Remediations and custom compliance scripts from IntuneManagementExtension\SideCarPolicies\Scripts
+      (Reports\<user>\<policy>_<version>\Result JSON, Execution\...\LastExecution) - layout observed on CL3
+      2026-12-13, not documented on Learn. Status: Applied (first detection exit 0), Remediated (detect 1 ->
+      remediation -> detect 0), Issue (detect 1, no remediation), Error (error code or remediation failed).
+      The device knows only policy IDs; find the name in the admin center URL or with Graph (Lab 11.3).
+    - Platform scripts are not covered yet (none on the test device).
 
     Sources (Microsoft Learn): Diagnose MDM failures in Windows; Collect MDM logs; Policy CSP.
     Message format "CSP URI: (...), Result: (...)": example in "Remote wipe fails when sending doWipe command".
@@ -42,7 +48,10 @@
     Only this Policy CSP area, for example Start. Log entries for other areas are skipped too.
 
 .PARAMETER ErrorsOnly
-    Only rows with status Error, Overridden or Differs.
+    Only rows with status Error, Issue, Overridden or Differs.
+
+.PARAMETER SkipIme
+    Only the MDM channel.
 
 .PARAMETER AllProviders
     Also read PolicyManager providers that are not an MDM server enrollment.
@@ -72,6 +81,7 @@ param(
     [switch]$ErrorsOnly,
     [switch]$AdminLogOnly,
     [switch]$AllProviders,
+    [switch]$SkipIme,
     [string]$ExportCsv,
     [switch]$GridView,
     [switch]$PassThru
@@ -228,12 +238,84 @@ foreach ($i in ($uriInfo.Values | Sort-Object Uri)) {
     })
 }
 
-$all = $rows
-if ($ErrorsOnly) { $all = @($rows | Where-Object { $_.Status -in 'Error', 'Overridden', 'Differs' }) }
+# ---------- IME channel: Win32 apps and remediation-type scripts ----------
+$imeRows = New-Object System.Collections.Generic.List[object]
+if (-not $SkipIme -and -not $Area) {
+    # Win32 apps: decoded by Get-Win32AppState.ps1 (same folder) from IntuneManagementExtension\Win32Apps
+    $w32 = Join-Path $PSScriptRoot 'Get-Win32AppState.ps1'
+    if (Test-Path $w32) {
+        foreach ($app in @(& $w32 -PassThru 6>$null)) {
+            if (-not $app -or -not $app.AppId) { continue }
+            $isErr = ($app.ComplianceState -like 'Error*' -or $app.EnforcementState -like 'Error*' -or $app.ErrorCode)
+            $status = if ($isErr) { 'Error' }
+                      elseif ($app.ComplianceState -like 'Installed*' -and $app.DesiredState -like 'Present*') { 'Applied' }
+                      elseif ($app.ComplianceState -like 'NotInstalled*' -and $app.DesiredState -like 'NotPresent*') { 'Applied' }
+                      else { 'Differs' }
+            $imeRows.Add([pscustomobject]@{
+                Channel    = 'IME'
+                Kind       = 'Win32 app'
+                Area       = $app.TargetType
+                Setting    = if ($app.AppName) { $app.AppName } else { $app.AppId }
+                Delivered  = $app.DesiredState
+                InEffect   = $app.ComplianceState
+                Status     = $status
+                LastLogged = $null
+                LogErrors  = if ($isErr) { 1 } else { 0 }
+                Detail     = (@($app.EnforcementState, $app.ErrorCode, $app.ErrorText) | Where-Object { $_ }) -join '; '
+                Enrollment = ''
+                Uri        = $app.AppId
+            })
+        }
+    }
 
-$c = $rows | Group-Object Status | ForEach-Object { '{0}={1}' -f $_.Name, $_.Count }
-Write-Host ('MDM channel: {0} rows ({1}); event logs read for the last {2} h.' -f $rows.Count, ($c -join ', '), $Hours)
-Write-Host 'IME channel (Win32 apps, scripts, remediations): planned, not part of this draft yet.'
+    # Remediations, custom compliance discovery and IME-delivered scripts such as the managed installer policy:
+    # IntuneManagementExtension\SideCarPolicies\Scripts\Reports\<user>\<policy>_<version>\Result (JSON).
+    # Observed on CL3 2026-12-13 (undocumented): ResultType 1 = remediation (managed installer policy),
+    # ResultType 3 = custom compliance discovery script (JSON output). Platform scripts were not on that device.
+    $side = 'HKLM:\SOFTWARE\Microsoft\IntuneManagementExtension\SideCarPolicies\Scripts'
+    $resultKind = @{ 1 = 'Remediation'; 3 = 'Compliance script' }
+    foreach ($userKey in (Get-ChildItem "$side\Reports" -ErrorAction SilentlyContinue)) {
+        foreach ($polKey in (Get-ChildItem $userKey.PSPath -ErrorAction SilentlyContinue)) {
+            $raw = (Get-ItemProperty -Path (Join-Path $polKey.PSPath 'Result') -Name Result -ErrorAction SilentlyContinue).Result
+            if (-not $raw) { continue }
+            try { $r = $raw | ConvertFrom-Json } catch { continue }
+            $exec = (Get-ItemProperty -Path ("$side\Execution\{0}\{1}" -f $userKey.PSChildName, $polKey.PSChildName) -Name LastExecution -ErrorAction SilentlyContinue).LastExecution
+            $first = $r.Info.FirstDetectExitCode; $lastDetect = $r.Info.LastDetectExitCode; $remExit = $r.Info.RemediationExitCode
+            $status = if ($r.ErrorCode -and $r.ErrorCode -ne 0) { 'Error' }
+                      elseif ($first -eq 0) { 'Applied' }
+                      elseif ($null -ne $lastDetect -and $lastDetect -eq 0) { 'Remediated' }
+                      elseif ($null -ne $remExit -and $remExit -ne 0) { 'Error' }
+                      else { 'Issue' }
+            $out = if ($r.PostRemediationDetectScriptOutput) { $r.PostRemediationDetectScriptOutput } else { $r.PreRemediationDetectScriptOutput }
+            $kind = if ($resultKind.ContainsKey([int]$r.ResultType)) { $resultKind[[int]$r.ResultType] } else { "Script (ResultType $($r.ResultType))" }
+            $imeRows.Add([pscustomobject]@{
+                Channel    = 'IME'
+                Kind       = $kind
+                Area       = 'Script'
+                Setting    = $r.PolicyId
+                Delivered  = "version $($r.InternalVersion)"
+                InEffect   = ('detect {0}{1}' -f $first, $(if ($null -ne $lastDetect) { " -> remediate $remExit -> detect $lastDetect" }))
+                Status     = $status
+                LastLogged = $exec
+                LogErrors  = if ($status -eq 'Error') { 1 } else { 0 }
+                Detail     = (@("$out".Trim(), "$($r.PreRemediationDetectScriptError)".Trim()) | Where-Object { $_ }) -join ' | '
+                Enrollment = ''
+                Uri        = $r.PolicyId
+            })
+        }
+    }
+}
+
+$mdmCount = $rows.Count
+foreach ($r in $imeRows) { $rows.Add($r) }
+$all = $rows
+if ($ErrorsOnly) { $all = @($rows | Where-Object { $_.Status -in 'Error', 'Overridden', 'Differs', 'Issue' }) }
+
+$c = $rows | Where-Object Channel -eq 'MDM' | Group-Object Status | ForEach-Object { '{0}={1}' -f $_.Name, $_.Count }
+Write-Host ('MDM channel: {0} rows ({1}); event logs read for the last {2} h.' -f $mdmCount, ($c -join ', '), $Hours)
+$c = $imeRows | Group-Object Status | ForEach-Object { '{0}={1}' -f $_.Name, $_.Count }
+if ($SkipIme -or $Area) { Write-Host 'IME channel: skipped.' }
+else { Write-Host ('IME channel: {0} rows ({1}) - Win32 apps, remediations, compliance scripts. Platform scripts not covered yet.' -f $imeRows.Count, ($c -join ', ')) }
 
 if (-not $all -or $all.Count -eq 0) { Write-Host 'Nothing to show.'; return }
 
@@ -244,5 +326,5 @@ if ($ExportCsv) {
     Write-Host "CSV: $file"
 }
 if ($PassThru) { return $all }
-if ($GridView) { $all | Out-GridView -Title 'Intune client activity - MDM channel' }
-else { $all | Sort-Object @{ e = { @{ Error = 0; Overridden = 1; Differs = 2; Applied = 3; Logged = 4 }[$_.Status] } }, Area, Setting | Format-Table Status, Kind, Area, Setting, Delivered, InEffect, LastLogged, Detail -AutoSize }
+if ($GridView) { $all | Out-GridView -Title 'Intune client activity - MDM and IME' }
+else { $all | Sort-Object Channel, @{ e = { @{ Error = 0; Issue = 1; Overridden = 2; Differs = 3; Remediated = 4; Applied = 5; Logged = 6 }[$_.Status] } }, Area, Setting | Format-Table Status, Kind, Area, Setting, Delivered, InEffect, LastLogged, Detail -AutoSize }
