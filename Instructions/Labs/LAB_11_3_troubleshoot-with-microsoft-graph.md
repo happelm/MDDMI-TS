@@ -109,13 +109,13 @@ One device has three IDs. Most failed Graph calls in support use the wrong one:
    https://graph.microsoft.com/v1.0/deviceManagement/managedDevices/{id}/syncDevice
    ```
 
-10. Method **GET** – the remote actions sent to CL3 and their state. Run it a minute after the sync:
+10. Method **GET** – did the sync arrive, and which remote actions were sent to CL3? Run it a minute after the sync:
 
     ```text
     https://graph.microsoft.com/beta/deviceManagement/managedDevices/{id}?$select=deviceName,lastSyncDateTime,deviceActionResults
     ```
 
-    Each entry has `actionName`, `actionState` and the start and update time – the answer to "did my wipe, sync or remote action reach the device?".
+    `lastSyncDateTime` jumps to the time of your sync – a sync does **not** appear in `deviceActionResults` (tested in the training tenant). That list holds the other remote actions, for example **Run remediation** on the device page (`initiateOnDemandProactiveRemediation`), restart, wipe or retire – each with `actionName`, `actionState` and the start and update time. It answers "did my remote action reach the device?".
 
 11. Method **GET** – every change to apps since this morning: who, when, which object. Replace the date with today:
 
@@ -130,8 +130,8 @@ One device has three IDs. Most failed Graph calls in support use the wrong one:
 - [ ] Intune device ID, device ID and Entra object ID of CL3 noted – three different IDs
 - [ ] Number of Entra objects named `CL3-yourname` checked
 - [ ] Install state and `HexErrorCode` of `etcX-CMTrace` on CL3 read from the report
-- [ ] Output of the last `etcX-Reg` run on CL3 and the next expected run read from `deviceRunStates`
-- [ ] Your sync found in `deviceActionResults` or `lastSyncDateTime` updated
+- [ ] Output of the last `etcX-Reg` run on CL3 read from `deviceRunStates`
+- [ ] `lastSyncDateTime` updated by your sync; remote actions in `deviceActionResults` read
 - [ ] Your own changes from today found in the audit events
 
 **Note:** In Graph Explorer, **Code snippets** next to the response shows the PowerShell command for the same request – the step from a query to a script, as in MDDMI-Adv.
@@ -140,4 +140,4 @@ One device has three IDs. Most failed Graph calls in support use the wrong one:
 
 **Why three IDs:** Intune, Entra ID and the device each have their own: `id` in Intune, `deviceId` (written to the device at join or registration, shown by `dsregcmd /status`) and `id` in Entra ID. Support tools, logs and portals use different ones – mixing them up is a classic dead end.
 
-<!-- VERIFY (2026-12-12, checked with an app-only read in a test tenant): retrieveDeviceAppInstallationStatusReport, deviceRunStates with $expand, deviceActionResults with $select and troubleshootingEvents answered 200; not yet run as etcX in the training tenant (delegated permissions, role scope). Whether syncDevice shows up in deviceActionResults: not confirmed. -->
+<!-- VERIFY (2026-12-12, checked with an app-only read in a test tenant): retrieveDeviceAppInstallationStatusReport, deviceRunStates with $expand, deviceActionResults with $select and troubleshootingEvents answered 200; not yet run as etcX in the training tenant (delegated permissions, role scope). 2026-12-13 training tenant: syncDevice updates lastSyncDateTime but is NOT listed in deviceActionResults; Run remediation is (initiateOnDemandProactiveRemediation). -->
