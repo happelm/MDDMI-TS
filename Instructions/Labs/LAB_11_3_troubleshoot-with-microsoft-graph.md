@@ -75,13 +75,13 @@ Open Graph Explorer (`https://aka.ms/ge`) and sign in with your user `etcX`. The
    https://graph.microsoft.com/beta/deviceManagement/deviceHealthScripts?$filter=startswith(displayName,'etcX-')&$select=id,displayName
    ```
 
-7. Method **GET** – the last run of that remediation on every device: detection and remediation state, the output before and after, errors, and when the next run is expected:
+7. Method **GET** – the last run of that remediation on every device: detection and remediation state, the output before and after, and errors:
 
    ```text
-   https://graph.microsoft.com/beta/deviceManagement/deviceHealthScripts/{remediation id}/deviceRunStates?$select=detectionState,remediationState,lastStateUpdateDateTime,expectedStateUpdateDateTime,preRemediationDetectionScriptOutput,postRemediationDetectionScriptOutput,remediationScriptError&$expand=managedDevice($select=deviceName)
+   https://graph.microsoft.com/beta/deviceManagement/deviceHealthScripts/{remediation id}/deviceRunStates?$select=detectionState,remediationState,lastStateUpdateDateTime,preRemediationDetectionScriptOutput,postRemediationDetectionScriptOutput,remediationScriptError&$expand=managedDevice($select=deviceName)
    ```
 
-   `expectedStateUpdateDateTime` answers the helpdesk question "when does it run again?". The per-device status can lag behind the overview in the admin center by a few minutes.
+   The per-device status can lag behind the overview in the admin center by a few minutes.
 
 8. Method **GET** – enrollment failures in the tenant, with category and reason:
 

@@ -150,7 +150,7 @@ if (-not $pkgs) { Write-Warning 'No script package selected or found.'; return }
 #endregion
 
 #region Load run states
-$select = 'id,detectionState,remediationState,lastStateUpdateDateTime,expectedStateUpdateDateTime,lastSyncDateTime,preRemediationDetectionScriptOutput,preRemediationDetectionScriptError,remediationScriptError,postRemediationDetectionScriptOutput'
+$select = 'id,detectionState,remediationState,lastStateUpdateDateTime,lastSyncDateTime,preRemediationDetectionScriptOutput,preRemediationDetectionScriptError,remediationScriptError,postRemediationDetectionScriptOutput'
 $rows = New-Object System.Collections.Generic.List[object]
 foreach ($pkg in $pkgs) {
     Write-Host ('Loading {0} ...' -f $pkg.Name)
@@ -166,7 +166,6 @@ foreach ($pkg in $pkgs) {
             Detection   = $st.detectionState
             Remediation = $st.remediationState
             LastRun     = Format-GraphDate $st.lastStateUpdateDateTime
-            NextRun     = Format-GraphDate $st.expectedStateUpdateDateTime
             Issues      = ($parsed.Findings -join ', ')
             Values      = $parsed.Values
             Output      = $st.preRemediationDetectionScriptOutput
@@ -186,11 +185,10 @@ foreach ($r in $rows) { foreach ($k in $r.Values.Keys) { if (-not $keys.Contains
 $result = foreach ($r in $rows) {
     $o = [ordered]@{ Package = $r.Package; Device = $r.Device; User = $r.User; Detection = $r.Detection; Remediation = $r.Remediation; Issues = $r.Issues }
     foreach ($k in $keys) {
-        $col = if (@('Package', 'Device', 'User', 'Detection', 'Remediation', 'Issues', 'LastRun', 'NextRun', 'Output', 'Error') -contains $k) { "$k (output)" } else { $k }
+        $col = if (@('Package', 'Device', 'User', 'Detection', 'Remediation', 'Issues', 'LastRun', 'Output', 'Error') -contains $k) { "$k (output)" } else { $k }
         $o[$col] = if ($r.Values.Contains($k)) { ConvertTo-CellValue $r.Values[$k] } else { $null }
     }
     $o.LastRun = $r.LastRun
-    $o.NextRun = $r.NextRun
     $o.Output = $r.Output
     $o.Error = $r.Error
     [pscustomobject]$o

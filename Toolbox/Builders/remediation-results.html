@@ -224,7 +224,7 @@ You sign in with your own account, so your Intune role decides what you see. Not
   $('load').addEventListener('click', async function () {
     var id = $('pkg').value; if (!id) return;
     store('pkg', id); pkgName = $('pkg').options[$('pkg').selectedIndex].text;
-    var sel = '$select=id,detectionState,remediationState,lastStateUpdateDateTime,expectedStateUpdateDateTime,lastSyncDateTime,preRemediationDetectionScriptOutput,preRemediationDetectionScriptError,remediationScriptError,postRemediationDetectionScriptOutput,postRemediationDetectionScriptError';
+    var sel = '$select=id,detectionState,remediationState,lastStateUpdateDateTime,lastSyncDateTime,preRemediationDetectionScriptOutput,preRemediationDetectionScriptError,remediationScriptError,postRemediationDetectionScriptOutput,postRemediationDetectionScriptError';
     var base = 'beta/deviceManagement/deviceHealthScripts/' + encodeURIComponent(id) + '/deviceRunStates?' + sel;
     var prog = function (n) { setMsg($('pickMsg'), 'Loading … ' + n + ' device(s)'); };
     try {
@@ -303,7 +303,6 @@ You sign in with your own account, so your Intune role decides what you see. Not
     keys.forEach(function (k) { c.push({ id: 'kv:' + k, h: k, kv: k }); });
     c.push({ id: out, h: out === 'pre' ? 'Output before' : 'Output after', out: 1 });
     c.push({ id: 'err', h: 'Errors', out: 1 });
-    c.push({ id: 'next', h: 'Next run', date: 1 });
     return c;
   }
   function val(r, c) {
