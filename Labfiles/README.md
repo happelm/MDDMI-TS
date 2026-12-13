@@ -10,4 +10,4 @@
 | `Detect-LabKey.ps1`, `Remediate-LabKey.ps1` | 6.1 | Remediation `etcX-Reg`: replace `etcX` with your prefix before you upload |
 | `Demos\ConfigureSCP.ps1` | Demos | Service connection point for Microsoft Entra hybrid join (demo: Hybrid join and Microsoft Entra Kerberos) |
 
-CMTrace for Lab 2.1 is on the classroom share `\\dc1\labfiles`. SyncML Viewer for Lab 4.1 is installed with `winget install syncmlviewer`.
+CMTrace for Lab 2.1 is on the classroom share `\\dc1\labfiles`. SyncML Viewer for Lab 4.1 is installed with `winget install syncmlviewer`. `Remediation results.url` for Lab 11.2 is put there by the trainer (it holds the tenant and client ID of the course tenant, so it is not in this repo).

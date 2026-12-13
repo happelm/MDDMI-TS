@@ -39,7 +39,7 @@ lab:
    | Free space on the system drive | Finding below **95** % |
 
    The low limits are on purpose: CL3 should show findings. Check the example output line, then **Download detection script**. Create a second script package `etcX-Sensor2` with this script and the same package settings and assignment as `etcX-Sensor`, then **Run remediation** → `etcX-Sensor2` on `CL3-yourname`.
-7. Open the connection link for the [Remediation results](../../Toolbox/Builders/remediation-results.html) page that the trainer posts – it fills in **Tenant ID** and **Client ID** for you. **Sign in** with your `etcX` account and accept the consent prompt if one appears. In **Script package**, pick `etcX-Sensor2` and **Load results** (wait until the device status of `etcX-Sensor2` in the admin center is filled in). Find the `key=value` parts of the output as columns – `Join`, `Uptime`, `LowDisk` – and the red tile for each finding.
+7. CL3: open `Remediation results.url` from `\\dc1\labfiles` (connect the share with `net use \\dc1\labfiles` as in Lab 2.1) – or the link the trainer posts in the chat. It opens the [Remediation results](../../Toolbox/Builders/remediation-results.html) page with **Tenant ID** and **Client ID** filled in. **Sign in** with your `etcX` account and accept the consent prompt if one appears. In **Script package**, pick `etcX-Sensor2` and **Load results** (wait until the device status of `etcX-Sensor2` in the admin center is filled in). Find the `key=value` parts of the output as columns – `Join`, `Uptime`, `LowDisk` – and the red tile for each finding.
 8. Practice the filters on many devices: **Show sample data** replaces your results with 24 sample devices. Find, using the tiles and the column filters:
 
    - all devices with `LowDisk`
