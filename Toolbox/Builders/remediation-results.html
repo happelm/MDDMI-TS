@@ -96,6 +96,7 @@ You sign in with your own account, so your Intune role decides what you see. Not
     <div><label for="fDet">Detection</label><select id="fDet"></select></div>
     <div><label for="fRem">Remediation</label><select id="fRem"></select></div>
     <div><label for="fOut">Output</label><select id="fOut"><option value="pre">Before remediation</option><option value="post">After remediation</option></select></div>
+    <div><label for="fRows">Rows</label><select id="fRows"><option value="device">Latest run per device</option><option value="all">Every run (device × user)</option></select></div>
   </div>
   <p class="hint">Column filters: text = contains, <code>&gt;5</code> / <code>&lt;10</code> = number, <code>*</code> = has a value, <code>!</code> = empty. Click a red tile to show only devices with that finding. Click a column head to sort.</p>
   <div class="actions" style="margin-top:4px">
@@ -105,6 +106,7 @@ You sign in with your own account, so your Intune role decides what you see. Not
   </div>
   <div class="tbl"><table class="res" id="res"></table></div>
   <p class="hint">Graph: <code>GET beta/deviceManagement/deviceHealthScripts/{id}/deviceRunStates</code> with <code>$expand=managedDevice</code>, all pages.
+    Graph keeps one run state per device and user context (a run without signed-in user and one per user); <strong>Latest run per device</strong> shows the newest of them, <strong>Runs</strong> counts them.
     Detection <code>fail</code> = the detection script found an issue (exit 1, "With issues"). States and properties:
     <a href="https://learn.microsoft.com/graph/api/resources/intune-devices-devicehealthscriptdevicestate?view=graph-rest-beta">deviceHealthScriptDeviceState</a> (beta, may change).
     The device status can lag behind the overview in the admin center – observed: more than two hours.</p>
@@ -231,7 +233,8 @@ You sign in with your own account, so your Intune role decides what you see. Not
       var data;
       try { data = await graphAll(base + '&$expand=managedDevice($select=deviceName,userPrincipalName,osVersion)', prog); }
       catch (e) { if (e.status !== 400) throw e; data = await graphAll(base + '&$expand=managedDevice($select=deviceName)', prog); }
-      setMsg($('pickMsg'), data.length + ' device(s) loaded.', 'ok');
+      var nDev = {}; data.forEach(function (d) { nDev[devKey(d)] = 1; });
+      setMsg($('pickMsg'), Object.keys(nDev).length + ' device(s), ' + data.length + ' run state(s) loaded.', 'ok');
       useData(data);
     } catch (e) { setMsg($('pickMsg'), e.message + (e.status === 403 ? ' – needs DeviceManagementScripts.Read.All.' : ''), 'err'); }
   });
@@ -260,10 +263,27 @@ You sign in with your own account, so your Intune role decides what you see. Not
     return res;
   }
 
-  function useData(data) {
+  // Graph returns one run state per device AND user context: the id is <script id><device id><user id>,
+  // user id all zeros = run without a user context. "Latest run per device" keeps the newest run of each device.
+  var rawData = [];
+  function devKey(d) { var id = String(d.id || ''); return id.length >= 108 ? id.substr(36, 36) : ((d.managedDevice || {}).deviceName || id); }
+  function useData(data) { rawData = data; buildRows(); }
+  function buildRows() {
+    var data = rawData;
+    if ($('fRows').value === 'device') {
+      var by = {}, order = [];
+      data.forEach(function (d) {
+        var k = devKey(d), cur = by[k];
+        if (!cur) { by[k] = { d: d, runs: 1, upn: (d.managedDevice || {}).userPrincipalName || '' }; order.push(k); return; }
+        cur.runs++;
+        if (!cur.upn) cur.upn = (d.managedDevice || {}).userPrincipalName || '';
+        if (String(d.lastStateUpdateDateTime || '') > String(cur.d.lastStateUpdateDateTime || '')) cur.d = d;
+      });
+      data = order.map(function (k) { var g = by[k], md = Object.assign({}, g.d.managedDevice || {}); md.userPrincipalName = md.userPrincipalName || g.upn; return Object.assign({}, g.d, { managedDevice: md, _runs: g.runs }); });
+    }
     rows = data.map(function (d) {
       var md = d.managedDevice || {};
-      return { device: md.deviceName || '', user: md.userPrincipalName || '', os: md.osVersion || '', det: d.detectionState || '', rem: d.remediationState || '',
+      return { device: md.deviceName || '', user: md.userPrincipalName || '', os: md.osVersion || '', det: d.detectionState || '', rem: d.remediationState || '', runs: d._runs || 1,
         last: d.lastStateUpdateDateTime, next: d.expectedStateUpdateDateTime, sync: d.lastSyncDateTime,
         pre: d.preRemediationDetectionScriptOutput || '', preErr: d.preRemediationDetectionScriptError || '', remErr: d.remediationScriptError || '',
         post: d.postRemediationDetectionScriptOutput || '', postErr: d.postRemediationDetectionScriptError || '' };
@@ -299,7 +319,9 @@ You sign in with your own account, so your Intune role decides what you see. Not
   }
   function cols() {
     var out = $('fOut').value;
-    var c = [{ id: 'device', h: 'Device' }, { id: 'user', h: 'User' }, { id: 'det', h: 'Detection', pill: 1 }, { id: 'rem', h: 'Remediation', pill: 1 }, { id: 'last', h: 'Last run', date: 1 }];
+    var c = [{ id: 'device', h: 'Device' }, { id: 'user', h: 'User' }];
+    if (rows.some(function (r) { return r.runs > 1; })) c.push({ id: 'runs', h: 'Runs' });
+    c = c.concat([{ id: 'det', h: 'Detection', pill: 1 }, { id: 'rem', h: 'Remediation', pill: 1 }, { id: 'last', h: 'Last run', date: 1 }]);
     keys.forEach(function (k) { c.push({ id: 'kv:' + k, h: k, kv: k }); });
     c.push({ id: out, h: out === 'pre' ? 'Output before' : 'Output after', out: 1 });
     c.push({ id: 'err', h: 'Errors', out: 1 });
@@ -376,6 +398,7 @@ You sign in with your own account, so your Intune role decides what you see. Not
   });
   ['q', 'fDet', 'fRem'].forEach(function (id) { $(id).addEventListener('input', render); });
   $('fOut').addEventListener('change', function () { parseAll(); colFilter = {}; render(); });
+  $('fRows').addEventListener('change', function () { if (rawData.length) buildRows(); });
   $('clear').addEventListener('click', function () { colFilter = {}; findFilter = null; $('q').value = ''; $('fDet').value = ''; $('fRem').value = ''; render(); });
 
   $('csv').addEventListener('click', function () {
@@ -411,7 +434,8 @@ You sign in with your own account, so your Intune role decides what you see. Not
         remediationScriptError: '', postRemediationDetectionScriptOutput: '', postRemediationDetectionScriptError: '',
         managedDevice: { deviceName: 'CL' + (3 + i % 2) + '-student' + (i + 1), userPrincipalName: 'etc' + (i + 1) + '@contoso.com', osVersion: '10.0.26200' } });
     }
-    pkgName = 'Sample data (etcX-Sensor)';
+    d.push(Object.assign({}, d[0], { lastStateUpdateDateTime: new Date(now - 30 * h).toISOString(), preRemediationDetectionScriptOutput: 'ISSUES LowDisk=7% | IME=1.93.102.0; MdmErr24h=0', managedDevice: Object.assign({}, d[0].managedDevice, { userPrincipalName: '' }) }));
+    pkgName = 'Sample data (Sensor-ClientHealth)';
     useData(d);
     setMsg($('setupMsg'), 'Sample data – no sign-in, nothing loaded from Graph.', 'ok');
   });
