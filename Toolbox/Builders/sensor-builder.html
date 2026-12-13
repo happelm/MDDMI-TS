@@ -156,7 +156,7 @@ The page signs in nowhere and sends nothing: everything stays in your browser.</
       code: function (p) { var h = num(p.hours) || 24; return [
         "$n = @(Get-WinEvent -FilterHashtable @{ LogName = 'Microsoft-Windows-DeviceManagement-Enterprise-Diagnostics-Provider/Admin'; Level = 2; StartTime = (Get-Date).AddHours(-" + h + ") } -ErrorAction SilentlyContinue).Count",
         "if ($n -gt " + (num(p.max) || 0) + ") { Add-Finding \"MdmErr" + h + "h=$n\" } else { Add-Fact \"MdmErr" + h + "h=$n\" }"]; } },
-    { id: 'imeLog', on: false, label: 'Errors in the IME logs today', desc: 'Counts CMTrace lines with type="3" dated today in C:\\ProgramData\\Microsoft\\IntuneManagementExtension\\Logs. Healthy devices also log some errors – use it as a fact or with a high threshold.',
+    { id: 'imeLog', on: false, label: 'Errors in the IME logs today', desc: 'Counts CMTrace lines with type="3" dated today in C:\\ProgramData\\Microsoft\\IntuneManagementExtension\\Logs. Healthy devices also log some errors – leave the limit empty to only report the count (a fact: shown after | in the output, the device stays Without issues), or set a high limit above which the count becomes a finding (listed after ISSUES, exit 1, device With issues).',
       params: [{ k: 'max', l: 'Finding if more than (empty = fact only)', d: '' }], sample: 'ImeLogErrToday=4', len: 22,
       code: function (p) { var c = [
         "$imeErr = 0",
