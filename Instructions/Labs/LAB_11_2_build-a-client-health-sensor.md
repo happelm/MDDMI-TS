@@ -39,7 +39,7 @@ lab:
    | Free space on the system drive | Finding below **95** % |
 
    The low limits are on purpose: CL3 should show findings. Check the example output line, then **Download detection script**. Create a second script package `etcX-Sensor2` with this script and the same package settings and assignment as `etcX-Sensor`, then **Run remediation** → `etcX-Sensor2` on `CL3-yourname`.
-7. Open the [Remediation results](../../Toolbox/Builders/remediation-results.html) page with a script that finds tenant ID and client ID for you. CL3, Windows PowerShell (not elevated):
+7. Open the [Remediation results](../../Toolbox/Builders/remediation-results.html) page with a script that finds tenant ID and client ID for you. CL3, right-click **Start** → **Terminal** (not elevated, Windows PowerShell tab):
 
    ```powershell
    PowerShell.exe -ExecutionPolicy Bypass -File C:\Toolbox\Graph\Open-RemediationResults.ps1

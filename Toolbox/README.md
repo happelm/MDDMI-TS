@@ -62,7 +62,7 @@ Permission source: Microsoft Learn – [List deviceHealthScriptDeviceStates](htt
 ## Run a script
 
 1. Copy the folder to `C:\Toolbox\Diagnostics` (Lab 11.1 shows how).
-2. Open an **elevated** Windows PowerShell – the IME logs and the Win32Apps key need admin rights.
+2. Right-click **Start** → **Terminal (Admin)** – the IME logs and the Win32Apps key need admin rights. Terminal makes the links the scripts print clickable (**Ctrl**+click).
 3. Run the script with its full path:
 
 ```powershell

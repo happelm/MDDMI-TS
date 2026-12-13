@@ -19,7 +19,7 @@ All scripts are read-only. They change nothing on CL3.
 
 ### Part A – Get the toolbox
 
-1. CL3, elevated Windows PowerShell: download the course repository and copy the toolbox scripts to `C:\Toolbox` (`Diagnostics` for this lab, `Graph` for Lab 11.2).
+1. CL3, right-click **Start** → **Terminal (Admin)** (Windows PowerShell tab): download the course repository and copy the toolbox scripts to `C:\Toolbox` (`Diagnostics` for this lab, `Graph` for Lab 11.2).
 
    ```powershell
    Invoke-WebRequest -Uri 'https://github.com/happelm/MDDMI-TS/archive/refs/heads/main.zip' -OutFile "$env:TEMP\mddmi-ts.zip" -UseBasicParsing
@@ -37,7 +37,7 @@ All scripts are read-only. They change nothing on CL3.
    PowerShell.exe -ExecutionPolicy Bypass -File C:\Toolbox\Diagnostics\Invoke-IntuneTriage.ps1 -IncludeMdmDiagnostics
    ```
 
-3. Open `IntuneTriage.html` with the `file:///` link the script prints at the end (**Ctrl**+click in Windows Terminal, or paste it into the browser). Read **Findings** first, then compare each section with what you found by hand:
+3. Open `IntuneTriage.html` with the `file:///` link the script prints at the end (**Ctrl**+click in Terminal). Read **Findings** first, then compare each section with what you found by hand:
 
    | Section | You saw it by hand in |
    |---|---|
