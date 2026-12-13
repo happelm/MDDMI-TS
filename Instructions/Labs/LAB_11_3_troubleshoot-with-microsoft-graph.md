@@ -17,7 +17,7 @@ lab:
 
 **Why:** You know Graph Explorer and the script pattern from MDDMI-Adv. This lab is not about Graph, it is about the questions of a ticket that the admin center answers slowly or not at all: leftover Entra objects, the hex error code of an app per device, the output of the last remediation run and when the next one is due, enrollment failures of a user, the state of a remote action.
 
-Open Graph Explorer (`https://aka.ms/ge`) and sign in with your user `etcX`. The method (GET, POST, …) is a drop-down left of the URL box: set it there, clear the URL box and paste only the URL from the code blocks below. Replace the values in `{braces}`. Switch the version drop-down to **beta** where the URL starts with `/beta`.
+Open Graph Explorer (`https://aka.ms/ge`) and sign in with your user `etcX`. The method (GET, POST, …) is a drop-down left of the URL box: set it there, clear the URL box and paste only the URL from the code blocks below. Replace each placeholder in `{braces}` **including the braces**: `{app id}` becomes `0b1c…`, not `{0b1c…}`. Inside quotes (filters, request bodies) a leftover brace becomes part of the value and nothing matches; in the path Graph happens to accept a GUID in braces, so a leftover brace there goes unnoticed. Switch the version drop-down to **beta** where the URL starts with `/beta`.
 
 ### Part A – Which device, which objects
 
@@ -77,7 +77,7 @@ One device has three IDs. Most failed Graph calls in support use the wrong one:
    }
    ```
 
-   The response has a `Schema` (column names) and `Values` (one array per device). Find the row of `CL3-yourname`. A failed install shows the same `HexErrorCode` as `Get-Win32AppState.ps1` in Lab 11.1 – the service view and the device view of one error.
+   Graph Explorer does not show this response ("This response contains content that may not be viewable on this editor"): select **Click to download file** and open the file in Notepad. The response has a `Schema` (column names) and `Values` (one array per device). Find the row of `CL3-yourname`. A failed install shows the same `HexErrorCode` as `Get-Win32AppState.ps1` in Lab 11.1 – the service view and the device view of one error.
 
 6. Method **GET** – find the ID of your remediation `etcX-Reg` from Lab 6.1 (and `etcX-Sensor` from Lab 11.2, if you built it):
 
