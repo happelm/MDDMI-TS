@@ -19,9 +19,10 @@ They do not replace a log viewer. Read logs with OneTrace, CMTrace or the Intune
 
 | File | Lab | Purpose | Example |
 |---|---|---|---|
-| `Graph/Get-RemediationResults.ps1` | 11.2 | Last result of one or more remediations or sensors for every device (`deviceRunStates`), with the `key=value` parts of the detection output as columns (numbers filterable), finding counts and CSV. Signs in with your own account through Microsoft Graph PowerShell (`Connect-MgGraph`, delegated `DeviceManagementScripts.Read.All`) – no app registration. Installs `Microsoft.Graph.Authentication` for the current user if missing. | `.\Get-RemediationResults.ps1 -Name 'etc*-Sensor2' -ExportCsv` |
+| `Graph/Open-RemediationResults.ps1` | 11.2 | Finds tenant ID and client ID for the Remediation results page (tenant from your sign-in, client ID of the app registration `Intune remediation results` or the app with the page as redirect URI), prints both and opens the page filled in. Delegated `Application.Read.All`. | `.\Open-RemediationResults.ps1` |
+| `Graph/Get-RemediationResults.ps1` | – | Last result of one or more remediations or sensors for every device (`deviceRunStates`), with the `key=value` parts of the detection output as columns (numbers filterable), finding counts and CSV. Signs in with your own account through Microsoft Graph PowerShell (`Connect-MgGraph`, delegated `DeviceManagementScripts.Read.All`) – no app registration. Installs `Microsoft.Graph.Authentication` for the current user if missing. | `.\Get-RemediationResults.ps1 -Name 'etc*-Sensor2' -ExportCsv` |
 
-The first sign-in may ask for consent to `DeviceManagementScripts.Read.All` for the app **Microsoft Graph Command Line Tools**; without admin consent for the tenant, users without admin rights are blocked there.
+The first sign-in may ask for consent to `Application.Read.All` / `DeviceManagementScripts.Read.All` for the app **Microsoft Graph Command Line Tools**; without admin consent for the tenant, users without admin rights are blocked there.
 
 ## Builders
 
@@ -40,7 +41,7 @@ Once per tenant, by an admin who can grant consent:
 1. Entra admin center → **App registrations** → **New registration**: name `Intune remediation results`, accounts in this organizational directory only.
 2. Redirect URI: platform **Single-page application**, `https://happelm.github.io/MDDMI-TS/Toolbox/Builders/remediation-results.html`.
 3. API permissions → Microsoft Graph → **Delegated** → `DeviceManagementScripts.Read.All` → **Grant admin consent**.
-4. Give the users the **Directory (tenant) ID** and the **Application (client) ID** without having them typed: open the page, enter both IDs, select **Share connection**, pick how long it is valid (for a shortcut: **no limit**). Then either **Download shortcut (.url)** and copy `Remediation results.url` to the lab file share (`\\dc1\labfiles`) – participants double-click it on CL3 – or **Copy link** and post it in the course chat for remote participants. Both fill in the IDs; the page stores them only in the user's browser.
+4. Nothing to hand out: users run `Graph/Open-RemediationResults.ps1`, which takes the tenant ID from their sign-in, finds the client ID by the app name (or by the redirect URI) and opens the page with both filled in. For remote users without the script: open the page, enter both IDs, **Share connection** → **Copy link** and post the link. The page stores the IDs only in the user's browser.
 
 The page signs in as the user: their Intune role and scope tags still decide which remediations and devices they see.
 Permission source: Microsoft Learn – [List deviceHealthScriptDeviceStates](https://learn.microsoft.com/graph/api/intune-devices-devicehealthscriptdevicestate-list?view=graph-rest-beta).

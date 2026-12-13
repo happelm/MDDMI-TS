@@ -67,12 +67,12 @@ You sign in with your own account, so your Intune role decides what you see. Not
   </div>
   <div class="msg" id="setupMsg"></div>
   <div id="shareBox" class="hidden">
-    <p class="hint">A link that fills in tenant ID and client ID for others – send it in the course chat, or download it as a shortcut and put it on a file share the participants can reach, instead of having the IDs typed. The IDs travel in the part after <code>#</code>, which the browser does not send to the web server. Tenant ID and client ID are not secrets: access still needs a sign-in, the admin consent and an Intune role that can read remediations.</p>
+    <p class="hint">A link that fills in tenant ID and client ID for others – send it in the course chat instead of having the IDs typed. In the classroom, <code>Toolbox/Graph/Open-RemediationResults.ps1</code> finds both IDs and opens this page filled in. The IDs travel in the part after <code>#</code>, which the browser does not send to the web server. Tenant ID and client ID are not secrets: access still needs a sign-in, the admin consent and an Intune role that can read remediations.</p>
     <div class="row">
       <div><label for="shareValid">Link valid for</label><select id="shareValid"><option value="10">10 minutes</option><option value="480">8 hours</option><option value="0">no limit</option></select></div>
       <div style="grid-column: span 2"><label for="shareLink">Link</label><input type="text" id="shareLink" readonly spellcheck="false"></div>
     </div>
-    <div class="actions"><button class="primary" id="shareCopy">Copy link</button><button id="shareUrl">Download shortcut (.url)</button><span class="hint" id="shareInfo"></span></div>
+    <div class="actions"><button class="primary" id="shareCopy">Copy link</button><span class="hint" id="shareInfo"></span></div>
   </div>
 </fieldset>
 
@@ -159,13 +159,6 @@ You sign in with your own account, so your Intune role decides what you see. Not
   }
   $('shareBtn').addEventListener('click', function () { var box = $('shareBox'); box.classList.toggle('hidden'); if (!box.classList.contains('hidden')) shareLink(); });
   $('shareValid').addEventListener('change', shareLink);
-  // Windows Internet Shortcut – for a classroom without chat: put it on the lab file share, participants double-click it
-  $('shareUrl').addEventListener('click', function () {
-    shareLink(); var v = $('shareLink').value; if (!v) return;
-    var a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob(['[InternetShortcut]\r\nURL=' + v + '\r\n'], { type: 'application/octet-stream' }));
-    a.download = 'Remediation results.url'; document.body.appendChild(a); a.click(); a.remove();
-  });
   $('shareCopy').addEventListener('click', function () {
     shareLink(); var v = $('shareLink').value; if (!v) return;
     (navigator.clipboard ? navigator.clipboard.writeText(v) : Promise.reject()).then(function () { $('shareInfo').textContent += ' Copied.'; }, function () { $('shareLink').select(); document.execCommand('copy'); });

@@ -39,26 +39,20 @@ lab:
    | Free space on the system drive | Finding below **95** % |
 
    The low limits are on purpose: CL3 should show findings. Check the example output line, then **Download detection script**. Create a second script package `etcX-Sensor2` with this script and the same package settings and assignment as `etcX-Sensor`, then **Run remediation** → `etcX-Sensor2` on `CL3-yourname`.
-7. Read the results with a script – signed in as you, no app registration needed. CL3, Windows PowerShell (not elevated). Wait until the device status of `etcX-Sensor2` in the admin center is filled in, then:
+7. Open the [Remediation results](../../Toolbox/Builders/remediation-results.html) page with a script that finds tenant ID and client ID for you. CL3, Windows PowerShell (not elevated):
 
    ```powershell
-   PowerShell.exe -ExecutionPolicy Bypass -File C:\Toolbox\Graph\Get-RemediationResults.ps1 -Name 'etcX-Sensor2'
+   PowerShell.exe -ExecutionPolicy Bypass -File C:\Toolbox\Graph\Open-RemediationResults.ps1
    ```
 
-   Sign in with your `etcX` account if asked. The script turns the `key=value` parts of the output into columns – `Issues`, `Join`, `Uptime`, `LowDisk`, `FreeC` – and prints how many devices have which finding. If `C:\Toolbox\Graph` is missing, copy it as in Lab 11.1.
-8. Now the whole class – the sensors of all participants at once:
-
-   ```powershell
-   PowerShell.exe -ExecutionPolicy Bypass -File C:\Toolbox\Graph\Get-RemediationResults.ps1 -Name 'etc*-Sensor2' -ExportCsv
-   ```
-
-   In the grid view, use **Add criteria** to find:
+   Sign in with your `etcX` account if asked. The script prints both IDs and opens the page with **Tenant ID** and **Client ID** filled in (if `C:\Toolbox\Graph` is missing, copy it as in Lab 11.1). On the page, **Sign in** with your `etcX` account. In **Script package**, pick `etcX-Sensor2` and **Load results** (wait until the device status of `etcX-Sensor2` in the admin center is filled in). Find the `key=value` parts of the output as columns – `Join`, `Uptime`, `LowDisk` – and the red tile for each finding.
+8. Practice the filters on many devices: **Show sample data** replaces your results with 24 sample devices. Find, using the tiles and the column filters:
 
    - all devices with `LowDisk`
-   - all devices with less than 30 % free – `FreeC` **is less than** `30`
-   - the devices where the script itself failed – `Detection` **contains** `scriptError`
+   - all devices with less than 30 % free – column filter `<30` on `FreeC`
+   - the devices where the script itself failed
 
-   The CSV in the current folder is the list you hand to the team that fixes the devices.
+   Then **Export CSV** – this is the list you hand to the team that fixes the devices.
 9. Discuss with your neighbor: which one check would you add for your own environment? Keep the output short – it is what the helpdesk reads, and every `key=value` becomes a column.
 
 ### Checkpoint
@@ -67,8 +61,8 @@ lab:
 - [ ] Run on demand found in `HealthScripts.log`
 - [ ] Output line of CL3 read in the device status
 - [ ] `etcX-Sensor2` built with the Sensor builder and run on CL3
-- [ ] Results of `etcX-Sensor2` read with `Get-RemediationResults.ps1`, findings shown as columns
-- [ ] Sensors of the whole class filtered by `LowDisk`, `FreeC` below 30 and failed scripts, CSV exported
+- [ ] Results of `etcX-Sensor2` loaded in Remediation results, findings shown as columns and tiles
+- [ ] Sample data filtered by `LowDisk`, `FreeC` below 30 and failed scripts, CSV exported
 
 **Note:** A remediation package may contain a detection script only. Only exit code `1` counts as an issue, and the output is limited to 2,048 characters – source: [Remediations](https://learn.microsoft.com/intune/device-management/tools/deploy-remediations) on Microsoft Learn.
 
@@ -76,7 +70,7 @@ lab:
 
 **Why detection only:** A sensor that also fixes things is a remediation with a bigger blast radius. Keep diagnosis and repair apart: the sensor finds the devices, a targeted remediation – like the on-demand one in Lab 6.2 – fixes them.
 
-**Get-RemediationResults.ps1:** signs in with your own account through Microsoft Graph PowerShell (delegated `DeviceManagementScripts.Read.All`) and reads `deviceRunStates` for every device, with paging for large fleets. Your Intune role decides which devices you see; if loading fails with an access error, tell the trainer. [Lab 11.3](LAB_11_3_troubleshoot-with-microsoft-graph.html) (optional) shows the raw call in Graph Explorer. The same view in the browser, with tiles and column filters: the [Remediation results](../../Toolbox/Builders/remediation-results.html) page – it needs an app registration in the tenant (see the [Toolbox README](https://github.com/happelm/MDDMI-TS/tree/main/Toolbox#app-registration-for-remediation-results)).
+**Remediation results:** The page signs you in with your own account (delegated `DeviceManagementScripts.Read.All`) and reads `deviceRunStates` directly from Graph in your browser – with paging for large fleets. Tenant ID and client ID stay in your browser only. The trainer creates the app registration once per tenant; the steps are in the [Toolbox README](https://github.com/happelm/MDDMI-TS/tree/main/Toolbox#app-registration-for-remediation-results). [Lab 11.3](LAB_11_3_troubleshoot-with-microsoft-graph.html) (optional) shows the raw call in Graph Explorer. The same data as a PowerShell grid view, for several packages at once: `C:\Toolbox\Graph\Get-RemediationResults.ps1 -Name 'etc*-Sensor2'`.
 
 **Why key=value:** The Sensor builder writes every finding and fact as `key=value`. That is what lets the script and the Remediation results page split one output line into columns you can filter and sort – keep that pattern when you write your own checks.
 
