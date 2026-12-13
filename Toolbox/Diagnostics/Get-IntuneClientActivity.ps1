@@ -30,7 +30,8 @@
       2026-12-13, not documented on Learn. Status: Applied (first detection exit 0), Remediated (detect 1 ->
       remediation -> detect 0), Issue (detect 1, no remediation), Error (error code or remediation failed).
       The device knows only policy IDs; find the name in the admin center URL or with Graph (Lab 11.3).
-    - Platform scripts are not covered yet (none on the test device).
+    - Platform scripts from IntuneManagementExtension\Policies\<user>\<policyId> (Result, ErrorCode, script output
+      in ResultDetails) - layout observed on CL3 2026-12-13, not documented on Learn.
 
     Sources (Microsoft Learn): Diagnose MDM failures in Windows; Collect MDM logs; Policy CSP.
     Message format "CSP URI: (...), Result: (...)": example in "Remote wipe fails when sending doWipe command".
@@ -268,10 +269,46 @@ if (-not $SkipIme -and -not $Area) {
         }
     }
 
+    # Platform scripts: IntuneManagementExtension\Policies\<user>\<policyId> with Result (Success/Failed),
+    # ErrorCode, LastUpdatedTimeUtc, TargetType, RunAsAccount and ResultDetails JSON (ExecutionMsg = script
+    # output). Layout observed on CL3 2026-12-13 (Lab 6.1 script), not documented on Learn.
+    foreach ($userKey in (Get-ChildItem 'HKLM:\SOFTWARE\Microsoft\IntuneManagementExtension\Policies' -ErrorAction SilentlyContinue)) {
+        foreach ($polKey in (Get-ChildItem $userKey.PSPath -ErrorAction SilentlyContinue)) {
+            $p = Get-ItemProperty -Path $polKey.PSPath -ErrorAction SilentlyContinue
+            if (-not $p -or -not $p.Result) { continue }
+            $msg = ''
+            if ($p.ResultDetails) {
+                try {
+                    $d = $p.ResultDetails | ConvertFrom-Json
+                    $parts = @()
+                    foreach ($prop in $d.PSObject.Properties) { if ($prop.Name -match 'Error' -and "$($prop.Value)".Trim()) { $parts += "$($prop.Name): $("$($prop.Value)".Trim())" } }
+                    if ("$($d.ExecutionMsg)".Trim()) { $parts += ("$($d.ExecutionMsg)" -replace '\s+', ' ').Trim() }
+                    $msg = $parts -join ' | '
+                    if ($msg.Length -gt 300) { $msg = $msg.Substring(0, 300) + '...' }
+                } catch { $msg = '' }
+            }
+            $failed = ($p.Result -ne 'Success') -or ($p.ErrorCode -and $p.ErrorCode -ne 0)
+            $imeRows.Add([pscustomobject]@{
+                Channel    = 'IME'
+                Kind       = 'Platform script'
+                Area       = "$($p.TargetType)"
+                Setting    = $polKey.PSChildName
+                Delivered  = ('version {0}, run as {1}' -f $p.InternalVersion, $p.RunAsAccount)
+                InEffect   = "$($p.Result)"
+                Status     = if ($failed) { 'Error' } else { 'Applied' }
+                LastLogged = $p.LastUpdatedTimeUtc
+                LogErrors  = if ($failed) { 1 } else { 0 }
+                Detail     = (@($(if ($p.ErrorCode) { 'ErrorCode {0}' -f $p.ErrorCode }), $msg) | Where-Object { $_ }) -join '; '
+                Enrollment = ''
+                Uri        = $polKey.PSChildName
+            })
+        }
+    }
+
     # Remediations, custom compliance discovery and IME-delivered scripts such as the managed installer policy:
     # IntuneManagementExtension\SideCarPolicies\Scripts\Reports\<user>\<policy>_<version>\Result (JSON).
     # Observed on CL3 2026-12-13 (undocumented): ResultType 1 = remediation (managed installer policy),
-    # ResultType 3 = custom compliance discovery script (JSON output). Platform scripts were not on that device.
+    # ResultType 3 = custom compliance discovery script (JSON output).
     $side = 'HKLM:\SOFTWARE\Microsoft\IntuneManagementExtension\SideCarPolicies\Scripts'
     $resultKind = @{ 1 = 'Remediation'; 3 = 'Compliance script' }
     foreach ($userKey in (Get-ChildItem "$side\Reports" -ErrorAction SilentlyContinue)) {
@@ -315,7 +352,7 @@ $c = $rows | Where-Object Channel -eq 'MDM' | Group-Object Status | ForEach-Obje
 Write-Host ('MDM channel: {0} rows ({1}); event logs read for the last {2} h.' -f $mdmCount, ($c -join ', '), $Hours)
 $c = $imeRows | Group-Object Status | ForEach-Object { '{0}={1}' -f $_.Name, $_.Count }
 if ($SkipIme -or $Area) { Write-Host 'IME channel: skipped.' }
-else { Write-Host ('IME channel: {0} rows ({1}) - Win32 apps, remediations, compliance scripts. Platform scripts not covered yet.' -f $imeRows.Count, ($c -join ', ')) }
+else { Write-Host ('IME channel: {0} rows ({1}) - Win32 apps, platform scripts, remediations, compliance scripts.' -f $imeRows.Count, ($c -join ', ')) }
 
 if (-not $all -or $all.Count -eq 0) { Write-Host 'Nothing to show.'; return }
 
