@@ -160,7 +160,12 @@ elseif ($svc.State -ne 'Running') { $findings += "Intune Management Extension se
 $failedApps = @($apps | Where-Object { $_.ComplianceState -like 'Error*' -or $_.EnforcementState -like 'Error*' })
 if ($failedApps) { $findings += ('{0} Win32 app(s) in error: {1}' -f $failedApps.Count, (($failedApps | ForEach-Object { '{0} {1}' -f ($(if ($_.AppName) { $_.AppName } else { $_.AppId })), $_.ErrorCode }) -join ', ')) }
 $mdmErrors = @($mdm | Where-Object { $_.LevelId -eq 2 -and -not $_.Note })   # LevelId: Level text is localized
-if ($mdmErrors) { $findings += ('{0} distinct MDM client error(s) in the last {1} h, top: {2}' -f $mdmErrors.Count, $Hours, ($mdmErrors | Select-Object -First 1).CspUri) }
+if ($mdmErrors) {
+    # Top = most frequent; events without a CSP URI (e.g. DSC/inventory 2451, BitLocker) show event ID and result
+    $top = $mdmErrors | Sort-Object Count -Descending | Select-Object -First 1
+    $topText = if ($top.CspUri) { '{0} ({1}x, {2})' -f $top.CspUri, $top.Count, $top.Result } else { 'event {0} ({1}x, {2})' -f $top.Id, $top.Count, $top.Result }
+    $findings += ('{0} distinct MDM client error(s) in the last {1} h, top: {2}' -f $mdmErrors.Count, $Hours, $topText)
+}
 if (-not $findings) { $findings = @('No rule matched. Compare with a known-good device and read the logs around the time of the problem.') }
 
 # HTML
