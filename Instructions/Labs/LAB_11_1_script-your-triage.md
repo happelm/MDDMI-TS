@@ -19,13 +19,13 @@ All scripts are read-only. They change nothing on CL3.
 
 ### Part A – Get the toolbox
 
-1. CL3, elevated Windows PowerShell: download the course repository and copy the diagnostics scripts to `C:\Toolbox\Diagnostics`.
+1. CL3, elevated Windows PowerShell: download the course repository and copy the toolbox scripts to `C:\Toolbox` (`Diagnostics` for this lab, `Graph` for Lab 11.2).
 
    ```powershell
    Invoke-WebRequest -Uri 'https://github.com/happelm/MDDMI-TS/archive/refs/heads/main.zip' -OutFile "$env:TEMP\mddmi-ts.zip" -UseBasicParsing
    Expand-Archive -Path "$env:TEMP\mddmi-ts.zip" -DestinationPath "$env:TEMP\mddmi-ts" -Force
    New-Item -Path 'C:\Toolbox' -ItemType Directory -Force | Out-Null
-   Copy-Item -Path "$env:TEMP\mddmi-ts\MDDMI-TS-main\Toolbox\Diagnostics" -Destination 'C:\Toolbox' -Recurse -Force
+   Copy-Item -Path "$env:TEMP\mddmi-ts\MDDMI-TS-main\Toolbox\Diagnostics", "$env:TEMP\mddmi-ts\MDDMI-TS-main\Toolbox\Graph" -Destination 'C:\Toolbox' -Recurse -Force
    Get-ChildItem -Path 'C:\Toolbox\Diagnostics'
    ```
 

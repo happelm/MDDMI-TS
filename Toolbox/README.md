@@ -1,6 +1,6 @@
 # Toolbox
 
-Scripts you use in Module 11 and can take home. All of them are **read-only**, run locally in Windows PowerShell 5.1 and need no Graph sign-in. Status: **draft** – not yet run in the course environment.
+Scripts you use in Module 11 and can take home. All of them are **read-only** and run in Windows PowerShell 5.1. The Diagnostics scripts run locally without a Graph sign-in; the Graph script signs in as you. Status: **draft** – not yet run in the course environment.
 
 They do not replace a log viewer. Read logs with OneTrace, CMTrace or the Intune Debug Toolkit; use these scripts where a viewer does not help: the same question on many devices, a decoded answer, a device where you cannot install a tool.
 
@@ -14,6 +14,14 @@ They do not replace a log viewer. Read logs with OneTrace, CMTrace or the Intune
 | `Diagnostics/Get-MdmDiagnosticEvent.ps1` | 11.1 | Errors and warnings of the MDM client event log, grouped by CSP URI and result; newest auto-enrollment event (75 succeeded / 76 failed). | `.\Get-MdmDiagnosticEvent.ps1 -Hours 48 -IncludeWarnings` |
 | `Diagnostics/Get-IntuneClientActivity.ps1` | – | What arrived and did it work: every Policy CSP value delivered vs in effect, plus every CSP URI from the MDM event logs (also CSPs outside PolicyManager, such as BitLocker) with the newest result. Status Applied / Differs / Error / Logged. The device knows CSP URIs, not profile names. IME channel (apps, scripts, remediations) follows. | `.\Get-IntuneClientActivity.ps1 -ErrorsOnly -GridView` |
 | `Diagnostics/Detect-IntuneClientHealth.ps1` | 11.2 | Detection script for a remediation package without remediation script: one line per device (enrollment, IME, Win32 apps in error, MDM errors, IME log errors today, free disk), exit 1 when something is wrong. | Remediation `etcX-Sensor` |
+
+## Graph
+
+| File | Lab | Purpose | Example |
+|---|---|---|---|
+| `Graph/Get-RemediationResults.ps1` | 11.2 | Last result of one or more remediations or sensors for every device (`deviceRunStates`), with the `key=value` parts of the detection output as columns (numbers filterable), finding counts and CSV. Signs in with your own account through Microsoft Graph PowerShell (`Connect-MgGraph`, delegated `DeviceManagementScripts.Read.All`) – no app registration. Installs `Microsoft.Graph.Authentication` for the current user if missing. | `.\Get-RemediationResults.ps1 -Name 'etc*-Sensor2' -ExportCsv` |
+
+The first sign-in may ask for consent to `DeviceManagementScripts.Read.All` for the app **Microsoft Graph Command Line Tools**; without admin consent for the tenant, users without admin rights are blocked there.
 
 ## Builders
 
