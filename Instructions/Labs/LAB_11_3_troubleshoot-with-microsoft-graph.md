@@ -21,6 +21,16 @@ Open Graph Explorer (`https://aka.ms/ge`) and sign in with your user `etcX`. The
 
 ### Part A – Which device, which objects
 
+One device has three IDs. Most failed Graph calls in support use the wrong one:
+
+| ID | Where you see it | Graph property |
+|---|---|---|
+| Intune device ID | Intune admin center (device URL), Intune reports | `id` on `managedDevices` |
+| Entra device ID | `dsregcmd /status` (DeviceId), Entra admin center, device certificate | `azureADDeviceId` on `managedDevices`, `deviceId` on `devices` |
+| Entra object ID | Entra admin center (Object ID), group members | `id` on `devices` |
+
+`/devices/{id}/…` needs the Entra **object** ID. With the Entra device ID, the form is `/devices(deviceId='{deviceId}')/…`.
+
 1. Method **GET** – find CL3 in Intune. Note `id` (Intune device ID) and `azureADDeviceId`:
 
    ```text
@@ -41,7 +51,7 @@ Open Graph Explorer (`https://aka.ms/ge`) and sign in with your user `etcX`. The
    https://graph.microsoft.com/v1.0/devices?$filter=displayName eq 'CL3-yourname'&$select=id,deviceId,trustType,accountEnabled,registrationDateTime
    ```
 
-4. Method **GET** – all groups CL3 is a member of, including nested groups. Use the Entra object ID you noted above:
+4. Method **GET** – all groups CL3 is a member of, including nested groups. Use the Entra **object** ID (`id` from the `devices` query, not `deviceId` – that one returns 404 here):
 
    ```text
    https://graph.microsoft.com/v1.0/devices/{Entra object id}/transitiveMemberOf?$select=displayName
