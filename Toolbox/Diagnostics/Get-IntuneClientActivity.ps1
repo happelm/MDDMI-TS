@@ -129,7 +129,7 @@ foreach ($log in $logs) {
         $found = @([regex]::Matches($msg, 'CSP[- ]?URI\s*:\s*\(([^)]*)\)') | ForEach-Object { $_.Groups[1].Value })
         if (-not $found) { $found = @([regex]::Matches($msg, '\./(?:Device|User|Vendor)/[^\s,()"'']+') | ForEach-Object { $_.Value }) }
         foreach ($m in $found) {
-            $uri = $m.TrimEnd('.', ';')
+            $uri = [uri]::UnescapeDataString($m.TrimEnd('.', ';'))   # %7b...%7d -> {...}, one row per URI
             $result = ''
             if ($msg -match '(?:Result|Ergebnis)\s*:\s*\((.*?)\)\.?\s*$') { $result = $Matches[1] }
             elseif ($msg -match '(?:Result|Ergebnis)\s*:\s*\(([^)]*)\)') { $result = $Matches[1] }
