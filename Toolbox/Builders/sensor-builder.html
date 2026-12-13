@@ -53,7 +53,12 @@ The page signs in nowhere and sends nothing: everything stays in your browser.</
 
 <fieldset>
   <legend>2. Checks</legend>
-  <p class="hint">Each check adds a <strong>finding</strong> (makes the device "With issues") and, where useful, a <strong>fact</strong> (always in the line, for context).
+  <p class="hint">Each check adds a <strong>finding</strong> or, where useful, a <strong>fact</strong> to the output line:</p>
+  <ul class="hint">
+    <li><strong>Finding</strong> – listed after <code>ISSUES</code>, the script exits with 1 and the device shows as <strong>With issues</strong>. Example: <code>ISSUES LowDisk=7% | IME=1.93.102.0</code></li>
+    <li><strong>Fact</strong> – listed after <code>|</code> for context only; the exit code stays 0 and the device stays <strong>Without issues</strong>. Example: <code>OK | ImeLogErrToday=4; FreeC=55%</code></li>
+  </ul>
+  <p class="hint">Where a check has a limit, the value is a fact while it is within the limit and a finding once it crosses it. Facts are still columns in <a href="remediation-results.html">Remediation results</a> – you can filter them there (for example <code>&gt;20</code>) without marking every device red.
     Checks with an orange bar read undocumented data – the source is named in the description.</p>
   <div id="checks"></div>
 </fieldset>
@@ -156,7 +161,7 @@ The page signs in nowhere and sends nothing: everything stays in your browser.</
       code: function (p) { var h = num(p.hours) || 24; return [
         "$n = @(Get-WinEvent -FilterHashtable @{ LogName = 'Microsoft-Windows-DeviceManagement-Enterprise-Diagnostics-Provider/Admin'; Level = 2; StartTime = (Get-Date).AddHours(-" + h + ") } -ErrorAction SilentlyContinue).Count",
         "if ($n -gt " + (num(p.max) || 0) + ") { Add-Finding \"MdmErr" + h + "h=$n\" } else { Add-Fact \"MdmErr" + h + "h=$n\" }"]; } },
-    { id: 'imeLog', on: false, label: 'Errors in the IME logs today', desc: 'Counts CMTrace lines with type="3" dated today in C:\\ProgramData\\Microsoft\\IntuneManagementExtension\\Logs. Healthy devices also log some errors – leave the limit empty to only report the count (a fact: shown after | in the output, the device stays Without issues), or set a high limit above which the count becomes a finding (listed after ISSUES, exit 1, device With issues).',
+    { id: 'imeLog', on: false, label: 'Errors in the IME logs today', desc: 'Counts CMTrace lines with type="3" dated today in C:\\ProgramData\\Microsoft\\IntuneManagementExtension\\Logs. Healthy devices also log some errors – leave the limit empty to report the count as a fact only, or set a high limit.',
       params: [{ k: 'max', l: 'Finding if more than (empty = fact only)', d: '' }], sample: 'ImeLogErrToday=4', len: 22,
       code: function (p) { var c = [
         "$imeErr = 0",
