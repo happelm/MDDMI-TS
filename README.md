@@ -54,7 +54,11 @@ Summary of each day with sources – the slide content in reading form.
 
 [Toolbox](https://github.com/happelm/MDDMI-TS/tree/main/Toolbox) – read-only diagnostics scripts from Module 11 to take home (draft)
 
+**Builders**
+
 [Sensor builder](https://happelm.github.io/MDDMI-TS/Toolbox/Builders/sensor-builder.html) – pick checks for Windows devices; builds the detection script of a sensor: a remediation package without remediation script that reports one line per device (draft).
+
+**Tools**
 
 [Remediation results](https://happelm.github.io/MDDMI-TS/Toolbox/Builders/remediation-results.html) – signs in with your account and shows the results of a remediation or sensor for every device from Microsoft Graph; outputs written as key=value become columns you can filter and count (draft, needs an app registration – see the Toolbox README).
 

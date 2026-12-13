@@ -26,11 +26,18 @@ The first sign-in may ask for consent to `Application.Read.All` / `DeviceManagem
 
 ## Builders
 
-Web pages in the lab guide – they sign in nowhere and send nothing.
+Web pages in the lab guide that generate something for you – they sign in nowhere and send nothing.
 
 | Page | Purpose |
 |---|---|
 | [Sensor builder](https://happelm.github.io/MDDMI-TS/Toolbox/Builders/sensor-builder.html) | Pick checks and limits; builds your own detection script for a sensor (remediation package without remediation script), like `Detect-IntuneClientHealth.ps1`. |
+
+## Tools
+
+Web pages in the lab guide that look things up. They live in the `Builders` folder too, so their URLs (and the app registration's redirect URI) stay stable.
+
+| Page | Purpose |
+|---|---|
 | [Remediation results](https://happelm.github.io/MDDMI-TS/Toolbox/Builders/remediation-results.html) | Signs in (delegated) and loads `deviceRunStates` of one remediation for all devices. Splits `key=value` outputs into columns, counts findings, filters, CSV export. Sample data without sign-in. Needs the app registration below. |
 | [Error code decoder](https://happelm.github.io/MDDMI-TS/Toolbox/Builders/error-code-decoder.html) | Hex/decimal conversion, HRESULT facility and code, lookup in the Learn tables for app installation, Windows enrollment, device registration and Conditional Access; Win32 app state numbers. |
 

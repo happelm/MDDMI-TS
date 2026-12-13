@@ -83,6 +83,9 @@
       <ul>
         {% assign snb = site.pages | where_exp: "p", "p.path == 'Toolbox/Builders/sensor-builder.html'" | first %}
         {% if snb %}<li><a href="{{ snb.url | relative_url }}"{% if snb.url == page.url %} class="active"{% endif %}>Sensor builder</a></li>{% endif %}
+      </ul>
+      <h4>Tools</h4>
+      <ul>
         {% assign rrv = site.pages | where_exp: "p", "p.path == 'Toolbox/Builders/remediation-results.html'" | first %}
         {% if rrv %}<li><a href="{{ rrv.url | relative_url }}"{% if rrv.url == page.url %} class="active"{% endif %}>Remediation results</a></li>{% endif %}
         {% assign ecd = site.pages | where_exp: "p", "p.path == 'Toolbox/Builders/error-code-decoder.html'" | first %}
