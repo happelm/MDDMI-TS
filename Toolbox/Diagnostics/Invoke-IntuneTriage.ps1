@@ -159,7 +159,7 @@ if (-not $svc) { $findings += 'Intune Management Extension is not installed - no
 elseif ($svc.State -ne 'Running') { $findings += "Intune Management Extension service is $($svc.State)." }
 $failedApps = @($apps | Where-Object { $_.ComplianceState -like 'Error*' -or $_.EnforcementState -like 'Error*' })
 if ($failedApps) { $findings += ('{0} Win32 app(s) in error: {1}' -f $failedApps.Count, (($failedApps | ForEach-Object { '{0} {1}' -f ($(if ($_.AppName) { $_.AppName } else { $_.AppId })), $_.ErrorCode }) -join ', ')) }
-$mdmErrors = @($mdm | Where-Object Level -eq 'Error')
+$mdmErrors = @($mdm | Where-Object { $_.LevelId -eq 2 -and -not $_.Note })   # LevelId: Level text is localized
 if ($mdmErrors) { $findings += ('{0} distinct MDM client error(s) in the last {1} h, top: {2}' -f $mdmErrors.Count, $Hours, ($mdmErrors | Select-Object -First 1).CspUri) }
 if (-not $findings) { $findings = @('No rule matched. Compare with a known-good device and read the logs around the time of the problem.') }
 
@@ -177,7 +177,7 @@ $html = @"
 <h3>IME logs (last $Hours h)</h3>$(ConvertTo-HtmlTable $logSummary Log, NewestEntry, Errors, Warnings)
 <h3>Newest IME errors</h3>$(ConvertTo-HtmlTable ($logErrors | Sort-Object Time -Descending | Select-Object -First 25) Time, Log, Component, Message)
 <h2>Win32 apps</h2>$(ConvertTo-HtmlTable $apps TargetType, AppName, AppId, ComplianceState, EnforcementState, ErrorCode, ErrorText, GrsEntry)
-<h2>MDM client events (last $Hours h)</h2>$(ConvertTo-HtmlTable $mdm Count, Id, Level, CspUri, Result, Last)
+<h2>MDM client events (last $Hours h)</h2>$(ConvertTo-HtmlTable $mdm Count, Id, Level, CspUri, Result, Last, Note)
 </body></html>
 "@
 $htmlPath = Join-Path $work 'IntuneTriage.html'

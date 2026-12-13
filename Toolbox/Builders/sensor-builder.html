@@ -156,10 +156,10 @@ The page signs in nowhere and sends nothing: everything stays in your browser.</
         "    }",
         "}",
         "if ($failed) { Add-Finding ('Win32Err={0}[{1}]' -f $failed.Count, (($failed | Select-Object -First " + (num(p.max) || 10) + ") -join ',')) }"]; } },
-    { id: 'mdmErr', on: true, label: 'MDM client errors', desc: 'Errors (level 2) in Microsoft-Windows-DeviceManagement-Enterprise-Diagnostics-Provider/Admin in the last N hours. Finding above the threshold.',
+    { id: 'mdmErr', on: true, label: 'MDM client errors', desc: 'Errors (level 2) in Microsoft-Windows-DeviceManagement-Enterprise-Diagnostics-Provider/Admin in the last N hours, without known noise (DMClient CertPinning on Insider builds, ADMXInstall FakePolicy). Finding above the threshold.',
       params: [{ k: 'hours', l: 'Last N hours', d: '24' }, { k: 'max', l: 'Finding if more than', d: '0' }], sample: 'MdmErr24h=3', len: 20,
       code: function (p) { var h = num(p.hours) || 24; return [
-        "$n = @(Get-WinEvent -FilterHashtable @{ LogName = 'Microsoft-Windows-DeviceManagement-Enterprise-Diagnostics-Provider/Admin'; Level = 2; StartTime = (Get-Date).AddHours(-" + h + ") } -ErrorAction SilentlyContinue).Count",
+        "$n = @(Get-WinEvent -FilterHashtable @{ LogName = 'Microsoft-Windows-DeviceManagement-Enterprise-Diagnostics-Provider/Admin'; Level = 2; StartTime = (Get-Date).AddHours(-" + h + ") } -ErrorAction SilentlyContinue | Where-Object { $_.Message -notmatch '/CertPinning|/FakePolicy/' }).Count",
         "if ($n -gt " + (num(p.max) || 0) + ") { Add-Finding \"MdmErr" + h + "h=$n\" } else { Add-Fact \"MdmErr" + h + "h=$n\" }"]; } },
     { id: 'imeLog', on: false, label: 'Errors in the IME logs today', desc: 'Counts CMTrace lines with type="3" dated today in C:\\ProgramData\\Microsoft\\IntuneManagementExtension\\Logs. Healthy devices also log some errors – leave the limit empty to report the count as a fact only, or set a high limit.',
       params: [{ k: 'max', l: 'Finding if more than (empty = fact only)', d: '' }], sample: 'ImeLogErrToday=4', len: 22,

@@ -106,5 +106,5 @@ $rows = foreach ($prov in (Get-ChildItem "$pm\providers" -ErrorAction SilentlyCo
 
 if (-not $rows) { Write-Host 'No matching Policy CSP values found.'; return }
 if ($PassThru) { return $rows }
-if ($GridView) { $rows | Out-GridView -Title 'PolicyManager: provider vs current' }
+if ($GridView) { $rows | Out-GridView -Title 'PolicyManager: provider vs current' -Wait }
 else { $rows | Format-Table State, Area, Setting, ProviderValue, CurrentValue, Enrollment -AutoSize }

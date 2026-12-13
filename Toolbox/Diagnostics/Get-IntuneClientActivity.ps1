@@ -19,6 +19,7 @@
       Differs    - delivered value <> value in effect, or no trace in current\device (not applied yet)
       Error     - the newest log entry for this URI is an error (see Detail)
       Logged    - CSP outside PolicyManager, newest log entry is not an error
+      Noise     - error on a known-noise URI (see $knownNoise), no action needed
 
     The device knows CSP URIs, not Intune profile names. To find the profile behind a setting, use the
     admin center (device -> Device configuration) or Graph (Lab 11.3).
@@ -91,6 +92,20 @@ param(
 $pm = 'HKLM:\SOFTWARE\Microsoft\PolicyManager'
 $helperPattern = '_(ProviderSet|WinningProvider|LastWrite|ADMXInstanceData)$'
 $logBase = 'Microsoft-Windows-DeviceManagement-Enterprise-Diagnostics-Provider'
+
+# Known noise: errors that show up on healthy course devices and need no action. Extend as you learn.
+# CertPinning: node listed for Windows Insider Preview only, audit mode (Learn: DMClient CSP); Intune's Add
+# fails on every sync on Insider builds (CL3 26300, 2026-12-13). FakePolicy: ADMXInstall probe seen on every
+# healthy course device (lab observation).
+$knownNoise = @(
+    @{ Pattern = '/DMClient/Provider/[^/]+/CertPinning'; Note = 'Known noise: CertPinning (Insider-only node, audit mode)' }
+    @{ Pattern = '/ADMXInstall/Receiver/Properties/Policy/FakePolicy/'; Note = 'Known noise: ADMXInstall FakePolicy probe' }
+)
+function Get-NoiseNote {
+    param([string]$Uri)
+    foreach ($k in $knownNoise) { if ($Uri -match $k.Pattern) { return $k.Note } }
+    return ''
+}
 
 function Get-RegValues {
     param([string]$Path)
@@ -230,10 +245,10 @@ foreach ($i in ($uriInfo.Values | Sort-Object Uri)) {
         Setting    = $name
         Delivered  = ''
         InEffect   = ''
-        Status     = if ($i.LastIsError) { 'Error' } else { 'Logged' }
+        Status     = if ($i.LastIsError -and (Get-NoiseNote $i.Uri)) { 'Noise' } elseif ($i.LastIsError) { 'Error' } else { 'Logged' }
         LastLogged = $i.Last
         LogErrors  = $i.Errors
-        Detail     = $i.LastResult
+        Detail     = (@((Get-NoiseNote $i.Uri), $i.LastResult) | Where-Object { $_ }) -join '; '
         Enrollment = ''
         Uri        = $i.Uri
     })
@@ -363,5 +378,5 @@ if ($ExportCsv) {
     Write-Host "CSV: $file"
 }
 if ($PassThru) { return $all }
-if ($GridView) { $all | Out-GridView -Title 'Intune client activity - MDM and IME' }
-else { $all | Sort-Object Channel, @{ e = { @{ Error = 0; Issue = 1; Overridden = 2; Differs = 3; Remediated = 4; Applied = 5; Logged = 6 }[$_.Status] } }, Area, Setting | Format-Table Status, Kind, Area, Setting, Delivered, InEffect, LastLogged, Detail -AutoSize }
+if ($GridView) { $all | Out-GridView -Title 'Intune client activity - MDM and IME' -Wait }
+else { $all | Sort-Object Channel, @{ e = { @{ Error = 0; Issue = 1; Overridden = 2; Differs = 3; Remediated = 4; Applied = 5; Logged = 6; Noise = 7 }[$_.Status] } }, Area, Setting | Format-Table Status, Kind, Area, Setting, Delivered, InEffect, LastLogged, Detail -AutoSize }

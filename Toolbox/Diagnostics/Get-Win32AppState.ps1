@@ -194,5 +194,5 @@ if ($ExportCsv) {
     Write-Host "CSV: $csv"
 }
 if ($PassThru) { return $result }
-if ($GridView) { $result | Out-GridView -Title 'Win32 app state (IME registry)' }
+if ($GridView) { $result | Out-GridView -Title 'Win32 app state (IME registry)' -Wait }
 else { $result | Format-Table TargetType, AppName, AppId, ComplianceState, EnforcementState, ErrorCode, GrsEntry -AutoSize }

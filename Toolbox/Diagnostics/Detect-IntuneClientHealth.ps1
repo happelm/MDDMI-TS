@@ -54,7 +54,8 @@ foreach ($target in (Get-ChildItem 'HKLM:\SOFTWARE\Microsoft\IntuneManagementExt
 if ($failed) { $findings.Add(('Win32Err={0}[{1}]' -f $failed.Count, ($failed -join ','))) }
 
 # MDM client errors
-$mdmErr = @(Get-WinEvent -FilterHashtable @{ LogName = 'Microsoft-Windows-DeviceManagement-Enterprise-Diagnostics-Provider/Admin'; Level = 2; StartTime = $since } -ErrorAction SilentlyContinue)
+$mdmErr = @(Get-WinEvent -FilterHashtable @{ LogName = 'Microsoft-Windows-DeviceManagement-Enterprise-Diagnostics-Provider/Admin'; Level = 2; StartTime = $since } -ErrorAction SilentlyContinue |
+    Where-Object { $_.Message -notmatch '/CertPinning|/FakePolicy/' })   # known noise, see Get-MdmDiagnosticEvent.ps1
 if ($mdmErr.Count -gt 0) { $findings.Add("MdmErr${hours}h=$($mdmErr.Count)") }
 
 # Errors in the IME logs today (CMTrace format, type="3"; the log has dates per line)

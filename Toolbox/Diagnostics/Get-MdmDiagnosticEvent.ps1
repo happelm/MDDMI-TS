@@ -44,6 +44,20 @@ param(
 )
 
 $logName = 'Microsoft-Windows-DeviceManagement-Enterprise-Diagnostics-Provider/Admin'
+
+# Known noise: errors that show up on healthy course devices and need no action. Extend as you learn.
+# CertPinning: node listed for Windows Insider Preview only, audit mode (Learn: DMClient CSP); Intune's Add
+# fails on every sync on Insider builds (CL3 26300, 2026-12-13). FakePolicy: ADMXInstall probe seen on every
+# healthy course device (lab observation).
+$knownNoise = @(
+    @{ Pattern = '/DMClient/Provider/[^/]+/CertPinning'; Note = 'Known noise: CertPinning (Insider-only node, audit mode)' }
+    @{ Pattern = '/ADMXInstall/Receiver/Properties/Policy/FakePolicy/'; Note = 'Known noise: ADMXInstall FakePolicy probe' }
+)
+function Get-NoiseNote {
+    param([string]$Uri)
+    foreach ($k in $knownNoise) { if ($Uri -match $k.Pattern) { return $k.Note } }
+    return ''
+}
 $levels = if ($IncludeWarnings) { @(2, 3) } else { @(2) }
 
 # Newest enrollment result (event 75 / 76), no time limit
@@ -73,8 +87,10 @@ $rows = foreach ($ev in $events) {
         Time    = $ev.TimeCreated
         Id      = $ev.Id
         Level   = $ev.LevelDisplayName
+        LevelId = $ev.Level   # 2 = error, 3 = warning (LevelDisplayName is localized)
         CspUri  = $uri
         Result  = $res
+        Note    = Get-NoiseNote $uri
         Message = ($msg -replace '\s+', ' ')
     }
 }
@@ -88,16 +104,18 @@ else {
             Count   = $_.Count
             Id      = $first.Id
             Level   = $first.Level
+            LevelId = $first.LevelId
             CspUri  = $first.CspUri
             Result  = $first.Result
+            Note    = $first.Note
             First   = $first.Time
             Last    = $last.Time
             Example = $last.Message
         }
-    } | Sort-Object Count -Descending
+    } | Sort-Object @{ e = { [bool]$_.Note } }, @{ e = { $_.Count }; Descending = $true }
 }
 
 if ($PassThru) { return $out }
-if ($GridView) { $out | Out-GridView -Title "MDM client events - last $Hours hours" }
-elseif ($Raw) { $out | Format-Table Time, Id, Level, CspUri, Result -AutoSize }
-else { $out | Format-Table Count, Id, Level, CspUri, Result, Last -AutoSize }
+if ($GridView) { $out | Out-GridView -Title "MDM client events - last $Hours hours" -Wait }
+elseif ($Raw) { $out | Format-Table Time, Id, Level, CspUri, Result, Note -AutoSize }
+else { $out | Format-Table Count, Id, Level, CspUri, Result, Last, Note -AutoSize }
