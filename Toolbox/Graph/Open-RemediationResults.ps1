@@ -4,9 +4,9 @@
 
 .DESCRIPTION
     Read-only. Signs in with your own account through Microsoft Graph PowerShell (Connect-MgGraph,
-    delegated Application.Read.All), takes the tenant ID from the sign-in and looks up the application
-    (client) ID of the app registration by its display name. If no app has that name, it looks for an
-    app whose single-page application redirect URI is the page URL.
+    delegated Application.Read.All), takes the tenant ID from the sign-in and finds the application
+    (client) ID of the app registration whose single-page application redirect URI is the page URL -
+    whatever the app is called. With -AppName it looks the app up by its display name instead.
 
     Prints both IDs and opens
         https://happelm.github.io/MDDMI-TS/Toolbox/Builders/remediation-results.html#tenant=...&client=...
@@ -17,7 +17,7 @@
     Status: DRAFT - not yet run in the course environment.
 
 .PARAMETER AppName
-    Display name of the app registration. Default: Intune remediation results (as in the Toolbox README).
+    Optional: display name of the app registration, if you don't want to find it by its redirect URI.
 
 .PARAMETER NoBrowser
     Only print the IDs and the link, do not open the browser.
@@ -30,7 +30,7 @@
 #>
 [CmdletBinding()]
 param(
-    [string]$AppName = 'Intune remediation results',
+    [string]$AppName,
     [switch]$NoBrowser
 )
 
@@ -51,14 +51,14 @@ if (-not $ctx -or $ctx.Scopes -notcontains $Scope) {
 }
 $tenantId = $ctx.TenantId
 
-# 1. By display name
-$filter = "displayName eq '{0}'" -f ($AppName -replace "'", "''")
-$uri = 'https://graph.microsoft.com/v1.0/applications?$filter={0}&$select=appId,displayName' -f [uri]::EscapeDataString($filter)
-$apps = @((Invoke-MgGraphRequest -Method GET -Uri $uri).value)
-
-# 2. Fallback: an app with the page as SPA redirect URI
-if ($apps.Count -eq 0) {
-    Write-Host ("No app registration named '{0}' - looking for the page URL as redirect URI ..." -f $AppName)
+if ($AppName) {
+    # By display name
+    $filter = "displayName eq '{0}'" -f ($AppName -replace "'", "''")
+    $uri = 'https://graph.microsoft.com/v1.0/applications?$filter={0}&$select=appId,displayName' -f [uri]::EscapeDataString($filter)
+    $apps = @((Invoke-MgGraphRequest -Method GET -Uri $uri).value)
+}
+else {
+    # By the page URL as SPA redirect URI
     $next = 'https://graph.microsoft.com/v1.0/applications?$select=appId,displayName,spa&$top=999'
     $apps = @()
     while ($next) {
