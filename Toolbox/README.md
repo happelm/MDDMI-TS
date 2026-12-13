@@ -39,6 +39,7 @@ Web pages in the lab guide that look things up. They live in the `Builders` fold
 | Page | Purpose |
 |---|---|
 | [Remediation results](https://happelm.github.io/MDDMI-TS/Toolbox/Builders/remediation-results.html) | Signs in (delegated) and loads `deviceRunStates` of one remediation for all devices. Splits `key=value` outputs into columns, counts findings, filters, CSV export. Sample data without sign-in. Needs the app registration below. |
+| [Device triage](https://happelm.github.io/MDDMI-TS/Toolbox/Builders/device-triage.html) | Signs in (delegated) and triages one device by name or user from the service side: compliance policy states with the failing settings and error codes, configuration profile status, app install status, remediation states, remote actions, device facts. Findings, tiles, charts, **Download HTML report** for the ticket. Sample data without sign-in. Same app registration as Remediation results, plus two permissions. |
 | [Error code decoder](https://happelm.github.io/MDDMI-TS/Toolbox/Builders/error-code-decoder.html) | Hex/decimal conversion, HRESULT facility and code, lookup in the Learn tables for app installation, Windows enrollment, device registration and Conditional Access; Win32 app state numbers. |
 
 ### App registration for Remediation results
@@ -50,8 +51,13 @@ Once per tenant, by an admin who can grant consent:
 3. API permissions → Microsoft Graph → **Delegated** → `DeviceManagementScripts.Read.All` → **Grant admin consent**.
 4. Nothing to hand out: users run `Graph/Open-RemediationResults.ps1`, which takes the tenant ID from their sign-in, finds the client ID by the redirect URI (any app name) and opens the page with both filled in. For remote users without the script: open the page, enter both IDs, **Share connection** → **Copy link** and post the link. The page stores the IDs only in the user's browser.
 
-The page signs in as the user: their Intune role and scope tags still decide which remediations and devices they see.
-Permission source: Microsoft Learn – [List deviceHealthScriptDeviceStates](https://learn.microsoft.com/graph/api/intune-devices-devicehealthscriptdevicestate-list?view=graph-rest-beta).
+**Device triage** uses the same app registration (and the IDs the browser already stored for Remediation results):
+
+5. Authentication → add a second **Single-page application** redirect URI: `https://happelm.github.io/MDDMI-TS/Toolbox/Builders/device-triage.html`.
+6. API permissions → Microsoft Graph → **Delegated** → add `DeviceManagementManagedDevices.Read.All` and `DeviceManagementConfiguration.Read.All` → **Grant admin consent**.
+
+The pages sign in as the user: their Intune role and scope tags still decide which remediations and devices they see.
+Permission source: Microsoft Learn – [List deviceHealthScriptDeviceStates](https://learn.microsoft.com/graph/api/intune-devices-devicehealthscriptdevicestate-list?view=graph-rest-beta). Device triage: [Get managedDevice](https://learn.microsoft.com/graph/api/intune-devices-manageddevice-get?view=graph-rest-beta), [List mobileAppIntentAndStates](https://learn.microsoft.com/graph/api/intune-troubleshooting-mobileappintentandstate-list?view=graph-rest-beta); `getConfigurationPoliciesReportForDevice` is not documented on Learn (same call as the admin center's device configuration page, tested in the course tenant).
 
 ## Run a script
 

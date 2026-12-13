@@ -253,6 +253,7 @@ It signs in nowhere and sends nothing: everything stays in your browser.</p>
   }
   ['sComp', 'sEnf', 'sApp', 'sDes'].forEach(function (id) { $(id).addEventListener('input', state); });
 
+  (function fromLink() { var m = /(?:^#|&)code=([^&]+)/.exec(location.hash); if (m) $('code').value = decodeURIComponent(m[1]); })();
   decode(); state();
 })();
 </script>

@@ -1,0 +1,513 @@
+---
+layout: default
+title: 'Device triage'
+---
+
+{% raw %}
+<style>
+  .dtr fieldset { border: 1px solid #d0d7de; border-radius: 6px; padding: 12px 16px 16px; margin: 0 0 20px; min-width: 0; }
+  .dtr legend { font-weight: 600; padding: 0 6px; }
+  .dtr label { display: block; font-weight: 600; font-size: 14px; margin: 10px 0 4px; }
+  .dtr .hint { font-weight: 400; color: #57606a; font-size: 13px; }
+  .dtr input[type=text], .dtr select { width: 100%; box-sizing: border-box; font: inherit; font-size: 14px; padding: 5px 8px; border: 1px solid #d0d7de; border-radius: 6px; background: #fff; }
+  .dtr .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0 16px; }
+  .dtr button { font: inherit; font-size: 14px; padding: 5px 14px; border: 1px solid #d0d7de; border-radius: 6px; background: #f6f8fa; cursor: pointer; }
+  .dtr button.primary { background: #0078d4; border-color: #0078d4; color: #fff; }
+  .dtr button:disabled { opacity: .5; cursor: default; }
+  .dtr .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; align-items: center; }
+  .dtr .hidden { display: none !important; }
+  .dtr .msg { font-size: 14px; margin: 8px 0; color: #57606a; }
+  .dtr .msg.err { color: #cf222e; } .dtr .msg.ok { color: #1a7f37; }
+  .dtr .who { font-size: 13px; color: #57606a; }
+  .dtr table.pick { border-collapse: collapse; width: 100%; display: table; font-size: 13px; margin: 8px 0 0; }
+  .dtr table.pick th, .dtr table.pick td { padding: 4px 8px; border: 0; border-bottom: 1px solid #eaeef2; text-align: left; }
+  .dtr table.pick tbody tr { cursor: pointer; }
+  .dtr table.pick tbody tr:hover { background: #eff6fc; }
+</style>
+<style id="repCss">
+.rep{--navy:#243A5E;--blue:#0078D4;--ok:#107C10;--warn:#C27B00;--bad:#C50F1F;--info:#0078D4;--bg:#F5F6F8;--card:#fff;--line:#E1E3E6;--ink:#1F2328;--muted:#6B7280;font-family:"Segoe UI",Arial,sans-serif;background:var(--bg);color:var(--ink);font-size:14px;border-radius:8px;overflow:hidden}
+.rep *{box-sizing:border-box}
+.rep .hd{background:var(--navy);color:#fff;padding:18px 24px}.rep .hd h2{margin:0;font-size:21px;font-weight:600;color:#fff;border:0;padding:0}.rep .hd p{margin:6px 0 0;opacity:.85;font-size:13px}
+.rep .bd{padding:18px 24px 28px}
+.rep .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:18px}
+.rep .tile{display:block;background:var(--card);border-radius:8px;padding:12px 14px;border-left:5px solid var(--muted);text-decoration:none;color:inherit;box-shadow:0 1px 2px rgba(0,0,0,.06)}
+.rep .tile:hover{box-shadow:0 2px 8px rgba(0,0,0,.12);text-decoration:none}.rep .tt{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.rep .tv{font-size:18px;font-weight:600;margin:4px 0}.rep .ts{font-size:12px;color:var(--muted)}.rep .ic{margin-right:6px}
+.rep .tile.ok{border-color:var(--ok)}.rep .tile.ok .ic{color:var(--ok)}.rep .tile.warn{border-color:var(--warn)}.rep .tile.warn .ic{color:var(--warn)}
+.rep .tile.bad{border-color:var(--bad)}.rep .tile.bad .ic{color:var(--bad)}.rep .tile.info{border-color:var(--info)}.rep .tile.info .ic{color:var(--info)}
+.rep .card{background:var(--card);border-radius:8px;padding:16px 18px;margin-bottom:16px;box-shadow:0 1px 2px rgba(0,0,0,.06)}
+.rep h3{font-size:17px;margin:0 0 12px;color:var(--navy);border:0;padding:0}.rep h4{font-size:14px;margin:14px 0 6px;color:var(--navy)}
+.rep .finding{padding:8px 12px;border-radius:6px;margin:6px 0;border-left:4px solid}.rep .finding .ic{margin-right:6px}
+.rep .finding.bad{background:#FDE7E9;border-color:var(--bad)}.rep .finding.bad .ic{color:var(--bad)}
+.rep .finding.warn{background:#FFF4CE;border-color:var(--warn)}.rep .finding.warn .ic{color:var(--warn)}
+.rep .finding.info{background:#EFF6FC;border-color:var(--info)}.rep .finding.info .ic{color:var(--info)}
+.rep .finding.ok{background:#DFF6DD;border-color:var(--ok)}.rep .finding.ok .ic{color:var(--ok)}
+.rep .finding a{color:var(--blue);margin-left:6px;font-size:12px}
+.rep .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:16px}
+.rep .tw{overflow-x:auto}
+.rep table{border-collapse:collapse;width:100%;display:table;font-size:13px;margin:0}
+.rep th{background:#F0F2F5;color:var(--navy);text-align:left;padding:6px 8px;border:0;border-bottom:2px solid var(--blue);white-space:nowrap}
+.rep td{padding:5px 8px;border:0;border-bottom:1px solid var(--line);vertical-align:top;word-break:break-word}
+.rep tbody tr:nth-child(even){background:#FAFBFC}.rep table tr{border:0;background:transparent}
+.rep td.ok{color:var(--ok);font-weight:600}.rep td.bad{color:var(--bad);font-weight:600}.rep td.warn{color:var(--warn);font-weight:600}.rep td.muted{color:var(--muted)}
+.rep td.mono{font-family:Consolas,ui-monospace,monospace;font-size:12px}
+.rep tr.sub td{background:#FFF8F8;font-size:12px}.rep tr.sub td:first-child{padding-left:24px}
+.rep .muted{color:var(--muted)}.rep .chart{max-width:100%;height:auto;display:block}
+.rep .legend{display:flex;flex-wrap:wrap;gap:14px;margin-top:8px;font-size:12px}.rep .legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px}
+.rep .kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:2px 24px;font-size:13px}
+.rep .kv div{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid var(--line);padding:4px 0}.rep .kv span{color:var(--muted)}
+.rep .err{color:var(--bad);font-size:13px}
+.rep a{color:var(--blue)}
+.rep .ft{color:var(--muted);font-size:12px;text-align:center;margin-top:16px}
+@media print{.rep{background:#fff}.rep .card,.rep .tile{box-shadow:none;border:1px solid var(--line)}}
+</style>
+
+<h1>Device triage</h1>
+
+<p><strong>Draft:</strong> a triage of one device from Microsoft Graph, for the help desk – no access to the device needed.
+Compliance with the failing settings, configuration profile status, app install status, remediations and recent remote actions, with findings and a downloadable HTML report.
+It shows what the Intune service knows from the device's last check-ins; for what happens on the device right now, use <code>Invoke-IntuneTriage.ps1</code> on the device.
+You sign in with your own account, so your Intune role decides what you see. Nothing is sent anywhere except to Microsoft sign-in and Microsoft Graph.</p>
+
+<div class="dtr" id="dtr">
+
+<fieldset id="setup">
+  <legend>1. Connection</legend>
+  <div class="row">
+    <div><label for="tenantId">Tenant ID <span class="hint">directory (tenant) ID</span></label><input type="text" id="tenantId" autocomplete="off" spellcheck="false"></div>
+    <div><label for="clientId">Client ID <span class="hint">application (client) ID of the app registration</span></label><input type="text" id="clientId" autocomplete="off" spellcheck="false"></div>
+  </div>
+  <p class="hint">Same app registration and stored IDs as <a href="remediation-results.html">Remediation results</a>. Add redirect URI <code id="redirectShow"></code> (platform <strong>Single-page application</strong>) and the delegated permissions
+    <code>DeviceManagementManagedDevices.Read.All</code> and <code>DeviceManagementConfiguration.Read.All</code> with admin consent. Setup steps: Toolbox README.</p>
+  <div class="actions">
+    <button class="primary" id="signIn">Sign in</button>
+    <button id="signOut" class="hidden">Sign out</button>
+    <button id="demo">Show sample data</button>
+    <span class="who" id="who"></span>
+  </div>
+  <div class="msg" id="setupMsg"></div>
+</fieldset>
+
+<fieldset id="findBox" class="hidden">
+  <legend>2. Device</legend>
+  <div class="row">
+    <div style="grid-column: span 2"><label for="q">Device name or user <span class="hint">start of the device name, or start of the UPN</span></label><input type="text" id="q" autocomplete="off" spellcheck="false" placeholder="CL3-  or  etc12@"></div>
+  </div>
+  <div class="actions">
+    <button class="primary" id="search">Search</button>
+  </div>
+  <div class="msg" id="findMsg"></div>
+  <table class="pick hidden" id="pick"></table>
+</fieldset>
+
+<fieldset id="repBox" class="hidden">
+  <legend>3. Triage</legend>
+  <div class="actions" style="margin:0 0 12px">
+    <button id="reload">Reload</button>
+    <button id="download">Download HTML report</button>
+    <span class="msg" id="repMsg"></span>
+  </div>
+  <div id="rep"></div>
+  <p class="hint">Graph (beta, may change): <code>managedDevices/{id}</code>, <code>…/deviceCompliancePolicyStates</code> + <code>settingStates</code>,
+    <code>POST reports/getConfigurationPoliciesReportForDevice</code>, <code>users/{userId}/mobileAppIntentAndStates/{deviceId}</code>, <code>…/deviceHealthScriptStates</code>.
+    Everything here is what the service last received from the device. Remediation states per device can lag well behind the overview in the admin center.</p>
+</fieldset>
+
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@azure/msal-browser@4.13.0/lib/msal-browser.min.js"></script>
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var GRAPH = 'https://graph.microsoft.com/';
+  var SCOPES = ['DeviceManagementManagedDevices.Read.All', 'DeviceManagementConfiguration.Read.All'];
+  var redirectUri = location.origin + location.pathname;
+  var decoderUrl = new URL('error-code-decoder.html', location.href).href;
+  var pca = null, account = null, current = null, lastData = null;
+  var C = { ok: '#107C10', warn: '#C27B00', bad: '#C50F1F', neutral: '#8A8886', blue: '#0078D4' };
+  var ICON = { ok: '&#10004;', warn: '&#9888;', bad: '&#10006;', info: '&#8505;' };
+
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function setMsg(el, text, kind) { el.textContent = text || ''; el.className = 'msg' + (kind ? ' ' + kind : ''); }
+  function fmt(s) { if (!s || String(s).indexOf('0001-') === 0) return ''; var d = new Date(/Z$|[+-]\d\d:\d\d$/.test(s) ? s : s + 'Z'); return isNaN(d) ? s : d.toLocaleString(); }
+  function ageH(s) { if (!s || String(s).indexOf('0001-') === 0) return null; var d = new Date(s); return isNaN(d) ? null : (Date.now() - d) / 36e5; }
+  function ageText(h) { if (h == null) return 'never'; if (h < 1) return Math.max(1, Math.round(h * 60)) + ' min ago'; if (h < 48) return Math.round(h) + ' h ago'; return Math.round(h / 24) + ' days ago'; }
+  function gb(b) { return b ? (b / 1073741824).toFixed(1) + ' GB' : ''; }
+  // localStorage keys shared with Remediation results (same origin, same app registration)
+  function store(k, v) { try { localStorage.setItem('rrv.' + k, v); } catch (e) {} }
+  function load(k) { try { return localStorage.getItem('rrv.' + k) || ''; } catch (e) { return ''; } }
+  function isGuid(s) { return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s); }
+  function show(id, on) { $(id).classList.toggle('hidden', !on); }
+  function hex(n) { n = Number(n); if (!n) return ''; return '0x' + (n >>> 0).toString(16).toUpperCase().padStart(8, '0'); }
+  function codeLink(n) { var h = hex(n); return h ? '<a href="' + esc(decoderUrl) + '#code=' + h + '" target="_blank" rel="noopener">' + h + '</a>' : ''; }
+
+  $('redirectShow').textContent = redirectUri;
+  $('tenantId').value = load('tenantId');
+  $('clientId').value = load('clientId');
+
+  // ---------- connection from a link: #tenant=...&client=...[&exp=unix seconds][&device=id] ----------
+  var linkDevice = null;
+  (function fromLink() {
+    if (location.hash.length < 2) return;
+    var q = {};
+    location.hash.slice(1).split('&').forEach(function (kv) { var i = kv.indexOf('='); if (i > 0) q[kv.slice(0, i)] = decodeURIComponent(kv.slice(i + 1)); });
+    if (isGuid(q.device || '')) { linkDevice = q.device; try { sessionStorage.setItem('dtr.device', q.device); } catch (e) {} }
+    if (!q.tenant) return;
+    history.replaceState(null, '', location.pathname + location.search);
+    if (!isGuid(q.tenant || '') || !isGuid(q.client || '')) { setMsg($('setupMsg'), 'The connection link is incomplete.', 'err'); return; }
+    if (q.exp && Date.now() / 1000 > Number(q.exp)) { setMsg($('setupMsg'), 'The connection link has expired.', 'err'); return; }
+    if (q.tenant !== load('tenantId') || q.client !== load('clientId')) { try { sessionStorage.clear(); } catch (e) {} }
+    store('tenantId', q.tenant); store('clientId', q.client);
+    $('tenantId').value = q.tenant; $('clientId').value = q.client;
+    setMsg($('setupMsg'), 'Tenant ID and client ID filled in from the link. Select Sign in.', 'ok');
+  })();
+
+  // ---------- sign-in ----------
+  async function init() {
+    var tenantId = $('tenantId').value.trim(), clientId = $('clientId').value.trim();
+    if (!isGuid(tenantId) || !isGuid(clientId)) return false;
+    pca = await msal.createStandardPublicClientApplication({
+      auth: { clientId: clientId, authority: 'https://login.microsoftonline.com/' + tenantId, redirectUri: redirectUri },
+      cache: { cacheLocation: 'sessionStorage' }
+    });
+    var res = await pca.handleRedirectPromise();
+    account = (res && res.account) || pca.getAllAccounts()[0] || null;
+    if (account) { pca.setActiveAccount(account); signedIn(); }
+    return true;
+  }
+  function signedIn() {
+    show('signIn', false); show('signOut', true); show('findBox', true);
+    $('who').textContent = 'Signed in as ' + account.username;
+    $('tenantId').disabled = $('clientId').disabled = true;
+    var dev = linkDevice; try { dev = dev || sessionStorage.getItem('dtr.device'); } catch (e) {}
+    if (isGuid(dev || '')) triage(dev);
+  }
+  async function token() {
+    try { return (await pca.acquireTokenSilent({ scopes: SCOPES, account: account })).accessToken; }
+    catch (e) { if (e instanceof msal.InteractionRequiredAuthError) { await pca.acquireTokenRedirect({ scopes: SCOPES, account: account }); } throw e; }
+  }
+  async function graph(url, body) {
+    var opt = { headers: { Authorization: 'Bearer ' + await token() } };
+    if (body) { opt.method = 'POST'; opt.headers['Content-Type'] = 'application/json'; opt.body = JSON.stringify(body); }
+    var r = await fetch(url.indexOf('https://') === 0 ? url : GRAPH + url, opt);
+    var res = null; try { res = await r.json(); } catch (e) {}
+    if (!r.ok) {
+      var m = res && res.error ? res.error.code + ': ' + String(res.error.message).split('\r\n')[0] : 'HTTP ' + r.status;
+      var err = new Error(m.length > 300 ? m.slice(0, 300) + ' …' : m); err.status = r.status; throw err;
+    }
+    return res;
+  }
+  async function graphAll(url) {
+    var out = [], next = url;
+    while (next) { var r = await graph(next); out = out.concat(r.value || []); next = r['@odata.nextLink']; }
+    return out;
+  }
+
+  $('signIn').addEventListener('click', async function () {
+    var tenantId = $('tenantId').value.trim(), clientId = $('clientId').value.trim();
+    if (!isGuid(tenantId) || !isGuid(clientId)) { setMsg($('setupMsg'), 'Enter tenant ID and client ID (GUIDs).', 'err'); return; }
+    store('tenantId', tenantId); store('clientId', clientId);
+    try { if (!pca) await init(); if (!account) await pca.loginRedirect({ scopes: SCOPES }); }
+    catch (e) { setMsg($('setupMsg'), e.message, 'err'); }
+  });
+  $('signOut').addEventListener('click', function () { pca.logoutRedirect({ account: account, postLogoutRedirectUri: redirectUri }); });
+
+  // ---------- find the device ----------
+  async function search() {
+    var q = $('q').value.trim().replace(/'/g, "''");
+    if (!q) return;
+    setMsg($('findMsg'), 'Searching …'); show('pick', false);
+    var sel = '&$select=id,deviceName,userPrincipalName,operatingSystem,osVersion,lastSyncDateTime,complianceState&$top=50';
+    try {
+      // deviceName and UPN as two queries: an "or" of both startswith filters returned nothing in the test tenant
+      var parts = await Promise.all([
+        graph('beta/deviceManagement/managedDevices?$filter=' + encodeURIComponent("startswith(deviceName,'" + q + "')") + sel).catch(function () { return { value: [] }; }),
+        graph('beta/deviceManagement/managedDevices?$filter=' + encodeURIComponent("startswith(userPrincipalName,'" + q + "')") + sel).catch(function () { return { value: [] }; })
+      ]);
+      var seen = {}, list = [];
+      parts.forEach(function (p) { (p.value || []).forEach(function (d) { if (!seen[d.id]) { seen[d.id] = 1; list.push(d); } }); });
+      list.sort(function (a, b) { return String(a.deviceName).localeCompare(String(b.deviceName)); });
+      if (!list.length) { setMsg($('findMsg'), 'No managed device found. Device names and UPNs are matched from the start.', 'err'); return; }
+      if (list.length === 1) { setMsg($('findMsg'), ''); triage(list[0].id); return; }
+      $('pick').innerHTML = '<thead><tr><th>Device</th><th>User</th><th>OS</th><th>Last check-in</th><th>Compliance</th></tr></thead><tbody>' +
+        list.map(function (d) { return '<tr data-id="' + esc(d.id) + '"><td>' + esc(d.deviceName) + '</td><td>' + esc(d.userPrincipalName) + '</td><td>' + esc(d.operatingSystem + ' ' + (d.osVersion || '')) + '</td><td>' + esc(fmt(d.lastSyncDateTime)) + '</td><td>' + esc(d.complianceState) + '</td></tr>'; }).join('') + '</tbody>';
+      show('pick', true);
+      setMsg($('findMsg'), list.length + ' device(s) – select one.' + (list.length >= 50 ? ' Showing the first 50 per search, type more of the name.' : ''));
+    } catch (e) { setMsg($('findMsg'), e.message, 'err'); }
+  }
+  $('search').addEventListener('click', search);
+  $('q').addEventListener('keydown', function (e) { if (e.key === 'Enter') search(); });
+  $('pick').addEventListener('click', function (e) { var tr = e.target.closest('tr[data-id]'); if (tr) triage(tr.dataset.id); });
+  $('reload').addEventListener('click', function () { if (current) triage(current); });
+
+  // ---------- collect ----------
+  var DEV_SELECT = 'id,deviceName,userPrincipalName,userDisplayName,userId,operatingSystem,osVersion,complianceState,lastSyncDateTime,enrolledDateTime,managementAgent,azureADDeviceId,joinType,deviceEnrollmentType,model,manufacturer,serialNumber,freeStorageSpaceInBytes,totalStorageSpaceInBytes,deviceActionResults,isEncrypted,ownerType,managedDeviceOwnerType,managementState,autopilotEnrolled,skuFamily';
+  var CFG_FILTER = "((PolicyBaseTypeName eq 'Microsoft.Management.Services.Api.DeviceConfiguration') or (PolicyBaseTypeName eq 'DeviceManagementConfigurationPolicy') or (PolicyBaseTypeName eq 'DeviceConfigurationAdmxPolicy') or (PolicyBaseTypeName eq 'Microsoft.Management.Services.Api.DeviceManagementIntent')) and (IntuneDeviceId eq '{id}')";
+
+  async function collect(id) {
+    var D = { at: new Date().toISOString(), errors: {} };
+    var base = 'beta/deviceManagement/managedDevices/' + encodeURIComponent(id);
+    D.device = await graph(base + '?$select=' + DEV_SELECT);
+    async function part(name, fn) { try { D[name] = await fn(); } catch (e) { D[name] = null; D.errors[name] = e.message + (e.status === 403 ? ' – missing permission or Intune role.' : ''); } }
+    await Promise.all([
+      part('compliance', async function () {
+        var states = await graphAll(base + '/deviceCompliancePolicyStates');
+        await Promise.all(states.map(async function (s) {
+          if (!/nonCompliant|error|conflict/i.test(s.state || '')) { s.settings = []; return; }
+          try { s.settings = await graphAll(base + '/deviceCompliancePolicyStates/' + encodeURIComponent(s.id) + '/settingStates'); }
+          catch (e) { s.settings = []; s.settingsError = e.message; }
+        }));
+        return states;
+      }),
+      part('config', async function () {
+        var out = [], skip = 0, total = 1;
+        while (skip < total && skip < 1000) {
+          var raw = await graph('beta/deviceManagement/reports/getConfigurationPoliciesReportForDevice', { filter: CFG_FILTER.replace('{id}', id), skip: skip, top: 50, orderBy: ['PolicyName'] });
+          var r = typeof raw === 'string' ? JSON.parse(raw) : raw;
+          var cols = (r.Schema || []).map(function (c) { return c.Column; });
+          (r.Values || []).forEach(function (v) { var o = {}; cols.forEach(function (c, i) { o[c] = v[i]; }); out.push(o); });
+          total = r.TotalRowCount || 0; skip += 50;
+          if (!(r.Values || []).length) break;
+        }
+        return out;
+      }),
+      part('apps', async function () {
+        if (!D.device.userId) return [];
+        try { var r = await graph('beta/users/' + encodeURIComponent(D.device.userId) + '/mobileAppIntentAndStates/' + encodeURIComponent(id)); return r.mobileAppList || []; }
+        catch (e) { if (e.status === 404) return []; throw e; }
+      }),
+      part('remediations', function () { return graphAll(base + '/deviceHealthScriptStates'); })
+    ]);
+    return D;
+  }
+
+  async function triage(id) {
+    current = id; try { sessionStorage.setItem('dtr.device', id); } catch (e) {}
+    show('repBox', true); show('pick', false);
+    setMsg($('repMsg'), 'Loading …'); $('rep').innerHTML = '';
+    try { lastData = await collect(id); render(lastData, false); setMsg($('repMsg'), 'Loaded ' + new Date().toLocaleTimeString() + '.', 'ok'); }
+    catch (e) { setMsg($('repMsg'), e.message + (e.status === 403 ? ' – needs DeviceManagementManagedDevices.Read.All and an Intune role that can read devices.' : ''), 'err'); }
+    $('repBox').scrollIntoView({ behavior: 'smooth' });
+  }
+
+  // ---------- render ----------
+  function stackBar(parts) {
+    parts = parts.filter(function (p) { return p.n > 0; });
+    var total = parts.reduce(function (a, p) { return a + p.n; }, 0), W = 520, x = 0;
+    if (!total) return '<p class="muted">No data.</p>';
+    var svg = '<svg class="chart" viewBox="0 0 ' + W + ' 22" width="' + W + '" height="22" role="img">' + parts.map(function (p) {
+      var w = p.n / total * W, s = '<g><title>' + esc(p.l) + ': ' + p.n + '</title><rect x="' + x.toFixed(1) + '" y="0" width="' + Math.max(1, w - 2).toFixed(1) + '" height="22" rx="4" fill="' + p.c + '"/></g>'; x += w; return s;
+    }).join('') + '</svg>';
+    return svg + '<div class="legend">' + parts.map(function (p) { return '<span><i style="background:' + p.c + '"></i>' + esc(p.l) + ' <b>' + p.n + '</b></span>'; }).join('') + '</div>';
+  }
+  function tile(title, value, state, sub, target) {
+    return '<a class="tile ' + state + '" href="#' + target + '"><div class="tt">' + esc(title) + '</div><div class="tv"><span class="ic">' + ICON[state] + '</span>' + esc(value) + '</div><div class="ts">' + esc(sub) + '</div></a>';
+  }
+  function table(head, rows) {
+    if (!rows.length) return '<p class="muted">None.</p>';
+    return '<div class="tw"><table><thead><tr>' + head.map(function (h) { return '<th>' + esc(h) + '</th>'; }).join('') + '</tr></thead><tbody>' + rows.join('') + '</tbody></table></div>';
+  }
+  function td(v, cls, raw) { return '<td' + (cls ? ' class="' + cls + '"' : '') + '>' + (raw ? v : esc(v)) + '</td>'; }
+  function errBox(D, k) { return D.errors[k] ? '<p class="err">Could not load: ' + esc(D.errors[k]) + '</p>' : ''; }
+
+  function stateClass(s) {
+    s = String(s || '').toLowerCase();
+    if (/^(compliant|succeeded|installed|success|remediated|done)$/.test(s)) return 'ok';
+    if (/noncompliant|error|failed|conflict|fail|scripterror|remediationfailed/.test(s)) return 'bad';
+    if (/grace|pending|unknown|notinstalled/.test(s)) return 'warn';
+    return 'muted';
+  }
+
+  function render(D, forFile) {
+    var d = D.device, F = [];
+    function find(level, text, target) { F.push({ level: level, text: text, target: target }); }
+
+    // device facts
+    var syncH = ageH(d.lastSyncDateTime);
+    var freePct = d.totalStorageSpaceInBytes ? Math.round(d.freeStorageSpaceInBytes / d.totalStorageSpaceInBytes * 100) : null;
+    var cs = String(d.complianceState || 'unknown');
+
+    // compliance
+    var comp = D.compliance || [];
+    var compBad = comp.filter(function (p) { return /nonCompliant|error|conflict/i.test(p.state || ''); });
+    compBad.forEach(function (p) {
+      var bad = (p.settings || []).filter(function (s) { return /nonCompliant|error|conflict/i.test(s.state || ''); });
+      var names = bad.map(function (s) { return (s.settingName || s.setting || '').split('.').pop() + (s.errorCode ? ' (' + hex(s.errorCode) + ')' : ''); });
+      find(cs === 'compliant' ? 'warn' : 'bad', 'Compliance policy "' + p.displayName + '" is ' + p.state + (p.userPrincipalName ? ' for ' + p.userPrincipalName : '') + (names.length ? ': ' + names.join(', ') : ''), 'comp');
+    });
+    if (cs === 'inGracePeriod') find('warn', 'Device is in its grace period – it becomes noncompliant when the grace period ends unless the failing settings are fixed.', 'comp');
+    else if (/noncompliant|error|conflict/i.test(cs) && !compBad.length) find('bad', 'Device compliance state is ' + cs + '.', 'comp');
+
+    // check-in
+    if (syncH == null || syncH > 168) find('bad', 'Last check-in ' + ageText(syncH) + ' – the device is not talking to Intune; all states below are old.', 'dev');
+    else if (syncH > 24) find('warn', 'Last check-in ' + ageText(syncH) + ' – states below may be out of date.', 'dev');
+
+    // configuration
+    var cfg = D.config || [];
+    var cfgStatus = function (r) { return String(r.ReportStatus || '').toLowerCase(); };
+    var cfgBad = cfg.filter(function (r) { return /error|conflict/.test(cfgStatus(r)); });
+    var seenCfg = {};
+    cfgBad.forEach(function (r) { if (seenCfg[r.PolicyId]) return; seenCfg[r.PolicyId] = 1; find('bad', 'Configuration "' + r.PolicyName + '": ' + (r.ReportStatus_loc || r.ReportStatus), 'cfg'); });
+
+    // apps
+    var apps = D.apps || [];
+    apps.filter(function (a) { return /failed/i.test(a.installState || ''); }).forEach(function (a) {
+      find(/required/i.test(a.mobileAppIntent || '') ? 'bad' : 'warn', 'App "' + a.displayName + '" ' + a.installState + ' (' + a.mobileAppIntent + ') – error code: Intune admin center → Apps → the app → Device install status, or the Error code decoder.', 'apps');
+    });
+
+    // remediations
+    var rem = D.remediations || [];
+    rem.forEach(function (r) {
+      if (/scriptError/i.test(r.detectionState) || /failed|scriptError/i.test(r.remediationState || '')) find('bad', 'Remediation "' + r.policyName + '": detection ' + r.detectionState + ', remediation ' + r.remediationState, 'rem');
+      else if (r.detectionState === 'fail' && !/success/i.test(r.remediationState || '')) find('warn', 'Sensor/remediation "' + r.policyName + '" found an issue: ' + (r.preRemediationDetectionScriptOutput || '').slice(0, 160), 'rem');
+    });
+
+    // storage, encryption
+    if (freePct != null && freePct < 10) find('warn', 'Only ' + freePct + ' % free disk space (' + gb(d.freeStorageSpaceInBytes) + ').', 'dev');
+    if (/windows/i.test(d.operatingSystem || '') && d.isEncrypted === false) find('info', 'Intune reports the device as not encrypted (BitLocker).', 'dev');
+
+    // remote actions
+    var acts = (d.deviceActionResults || []).slice().sort(function (a, b) { return String(b.lastUpdatedDateTime || b.startDateTime).localeCompare(String(a.lastUpdatedDateTime || a.startDateTime)); });
+    acts.filter(function (a) { return /failed/i.test(a.actionState || ''); }).forEach(function (a) { find('warn', 'Remote action ' + a.actionName + ' failed (' + fmt(a.lastUpdatedDateTime) + ').', 'act'); });
+
+    Object.keys(D.errors).forEach(function (k) { find('info', 'Section "' + k + '" could not be loaded: ' + D.errors[k], k === 'config' ? 'cfg' : k === 'compliance' ? 'comp' : k === 'remediations' ? 'rem' : k); });
+
+    var order = { bad: 0, warn: 1, info: 2 };
+    F.sort(function (a, b) { return order[a.level] - order[b.level]; });
+
+    // tiles
+    var cfgCount = function (re) { return cfg.filter(function (r) { return re.test(cfgStatus(r)); }).length; };
+    var nOk = cfgCount(/^succeeded$/), nErr = cfgCount(/error|conflict/), nNa = cfgCount(/notapplicable/), nOther = cfg.length - nOk - nErr - nNa;
+    var appCount = function (re) { return apps.filter(function (a) { return re.test(a.installState || ''); }).length; };
+    var aOk = appCount(/^installed$/), aFail = appCount(/failed/), aPend = appCount(/pending/), aOther = apps.length - aOk - aFail - aPend;
+    var remIssue = rem.filter(function (r) { return (r.detectionState === 'fail' && !/success/i.test(r.remediationState || '')) || /error|failed/i.test(r.detectionState + r.remediationState); }).length;
+
+    var tiles = [
+      tile('Compliance', cs, cs === 'compliant' ? 'ok' : cs === 'inGracePeriod' ? 'warn' : /noncompliant|error|conflict/i.test(cs) ? 'bad' : 'info', compBad.length + ' policy state(s) not compliant', 'comp'),
+      tile('Last check-in', ageText(syncH), syncH == null || syncH > 168 ? 'bad' : syncH > 24 ? 'warn' : 'ok', fmt(d.lastSyncDateTime), 'dev'),
+      tile('Configuration', D.config ? nErr ? nErr + ' error/conflict' : nOk + ' succeeded' : 'not loaded', !D.config ? 'info' : nErr ? 'bad' : 'ok', D.config ? cfg.length + ' policy rows' : '', 'cfg'),
+      tile('Apps', D.apps ? aFail ? aFail + ' failed' : aOk + ' installed' : 'not loaded', !D.apps ? 'info' : aFail ? 'bad' : aPend ? 'warn' : 'ok', D.apps ? apps.length + ' targeted' : '', 'apps'),
+      tile('Remediations', D.remediations ? (rem.length ? remIssue + ' with issues' : 'no states yet') : 'not loaded', !D.remediations ? 'info' : remIssue ? 'warn' : rem.length ? 'ok' : 'info', D.remediations ? rem.length + ' reported (can lag)' : '', 'rem'),
+      tile('Disk / BitLocker', freePct == null ? '–' : freePct + ' % free', freePct != null && freePct < 10 ? 'warn' : d.isEncrypted === false && /windows/i.test(d.operatingSystem || '') ? 'info' : 'ok', 'encrypted: ' + (d.isEncrypted ? 'yes' : 'no'), 'dev')
+    ];
+
+    var findingHtml = F.length ? F.map(function (f) { return '<div class="finding ' + f.level + '"><span class="ic">' + ICON[f.level] + '</span>' + esc(f.text) + '<a href="#' + f.target + '">evidence →</a></div>'; }).join('')
+      : '<div class="finding ok"><span class="ic">' + ICON.ok + '</span>No findings – compliance, configuration, apps and remediations look healthy from the service side. If the user still has a problem, run Invoke-IntuneTriage.ps1 on the device.</div>';
+
+    // device facts
+    var kv = [['Device name', d.deviceName], ['Primary user', (d.userDisplayName ? d.userDisplayName + ' – ' : '') + (d.userPrincipalName || '')], ['OS', (d.operatingSystem || '') + ' ' + (d.osVersion || '')],
+      ['Manufacturer / model', (d.manufacturer || '') + ' ' + (d.model || '')], ['Serial number', d.serialNumber], ['Join type', d.joinType], ['Enrollment type', d.deviceEnrollmentType],
+      ['Management agent', d.managementAgent], ['Ownership', d.managedDeviceOwnerType || d.ownerType], ['Autopilot', d.autopilotEnrolled ? 'yes' : 'no'], ['Enrolled', fmt(d.enrolledDateTime)],
+      ['Last check-in', fmt(d.lastSyncDateTime)], ['Storage free', gb(d.freeStorageSpaceInBytes) + ' of ' + gb(d.totalStorageSpaceInBytes)], ['Encrypted', d.isEncrypted ? 'yes' : 'no'],
+      ['Intune device ID', d.id], ['Entra device ID', d.azureADDeviceId]];
+    var kvHtml = '<div class="kv">' + kv.map(function (x) { return '<div><span>' + esc(x[0]) + '</span><b>' + esc(x[1] || '') + '</b></div>'; }).join('') + '</div>';
+
+    // compliance table
+    var compRows = [];
+    comp.slice().sort(function (a, b) { return stateClass(b.state) === 'bad' ? 1 : -1; }).forEach(function (p) {
+      compRows.push('<tr>' + td(p.displayName) + td(p.userPrincipalName || '') + td(p.state, stateClass(p.state)) + td(p.settingCount == null ? '' : p.settingCount) + '</tr>');
+      (p.settings || []).filter(function (s) { return /nonCompliant|error|conflict/i.test(s.state || ''); }).forEach(function (s) {
+        compRows.push('<tr class="sub">' + td(s.settingName || s.setting || '') + td(s.userPrincipalName || s.userName || '') + td(s.state, stateClass(s.state)) + td(codeLink(s.errorCode) + (s.errorDescription ? ' ' + esc(s.errorDescription) : '') + (s.currentValue ? ' current: ' + esc(s.currentValue) : ''), 'mono', true) + '</tr>');
+      });
+      if (p.settingsError) compRows.push('<tr class="sub"><td colspan="4" class="muted">Settings could not be loaded: ' + esc(p.settingsError) + '</td></tr>');
+    });
+
+    // config table
+    var cfgRows = cfg.slice().sort(function (a, b) { var x = { bad: 0, warn: 1, muted: 2, ok: 3 }; return x[stateClass(a.ReportStatus)] - x[stateClass(b.ReportStatus)] || String(a.PolicyName).localeCompare(String(b.PolicyName)); }).map(function (r) {
+      return '<tr>' + td(r.PolicyName) + td(r.UnifiedPolicyType_loc || r.UnifiedPolicyType || '') + td(r.UPN || '(device)') + td(r.ReportStatus_loc || r.ReportStatus, stateClass(r.ReportStatus)) + td(fmt(r.PspdpuLastModifiedTimeUtc)) + '</tr>';
+    });
+
+    // apps table
+    var appRows = apps.slice().sort(function (a, b) { var x = { bad: 0, warn: 1, muted: 2, ok: 3 }; return x[stateClass(a.installState)] - x[stateClass(b.installState)] || String(a.displayName).localeCompare(String(b.displayName)); }).map(function (a) {
+      return '<tr>' + td(a.displayName) + td(a.mobileAppIntent) + td(a.displayVersion) + td(a.installState, stateClass(a.installState)) + '</tr>';
+    });
+
+    // remediation table
+    var remRows = rem.map(function (r) {
+      return '<tr>' + td(r.policyName) + td(r.detectionState, r.detectionState === 'fail' ? 'warn' : stateClass(r.detectionState)) + td(r.remediationState, stateClass(r.remediationState)) + td(fmt(r.lastStateUpdateDateTime)) + td(r.preRemediationDetectionScriptOutput || r.preRemediationDetectionScriptError || '', 'mono') + '</tr>';
+    });
+
+    // actions table
+    var actRows = acts.map(function (a) { return '<tr>' + td(a.actionName) + td(a.actionState, stateClass(a.actionState)) + td(fmt(a.startDateTime)) + td(fmt(a.lastUpdatedDateTime)) + '</tr>'; });
+
+    var by = account ? account.username : 'sample data';
+    var html = '<div class="rep"><div class="hd"><h2>Device triage – ' + esc(d.deviceName) + '</h2><p>' + esc((d.userPrincipalName || 'no primary user') + ' · ' + (d.operatingSystem || '') + ' ' + (d.osVersion || '')) +
+      ' · created ' + esc(new Date(D.at).toLocaleString()) + ' by ' + esc(by) + ' · from Microsoft Graph, read-only</p></div><div class="bd">' +
+      '<div class="tiles">' + tiles.join('') + '</div>' +
+      '<section class="card"><h3>Findings</h3>' + findingHtml + '</section>' +
+      '<div class="grid2"><section class="card"><h3>Configuration status</h3>' + (D.config ? stackBar([{ l: 'Succeeded', n: nOk, c: C.ok }, { l: 'Error / conflict', n: nErr, c: C.bad }, { l: 'Pending / other', n: nOther, c: C.warn }, { l: 'Not applicable', n: nNa, c: C.neutral }]) : errBox(D, 'config')) + '</section>' +
+      '<section class="card"><h3>App install status</h3>' + (D.apps ? stackBar([{ l: 'Installed', n: aOk, c: C.ok }, { l: 'Failed', n: aFail, c: C.bad }, { l: 'Pending', n: aPend, c: C.warn }, { l: 'Not installed / unknown', n: aOther, c: C.neutral }]) : errBox(D, 'apps')) + '</section></div>' +
+      '<section class="card" id="dev"><h3>Device</h3>' + kvHtml + '</section>' +
+      '<section class="card" id="comp"><h3>Compliance policies</h3>' + errBox(D, 'compliance') + table(['Policy / setting', 'User', 'State', 'Settings / error code'], compRows) +
+      '<p class="muted">One row per policy and user; the system account evaluates device settings. Error codes open the Error code decoder.</p></section>' +
+      '<section class="card" id="cfg"><h3>Configuration profiles</h3>' + errBox(D, 'config') + table(['Policy', 'Type', 'User', 'Status', 'Last report'], cfgRows) + '</section>' +
+      '<section class="card" id="apps"><h3>Apps</h3>' + errBox(D, 'apps') + table(['App', 'Intent', 'Version', 'Install state'], appRows) +
+      '<p class="muted">Apps targeted at the primary user and the device. Graph returns no error code here – the app\'s Device install status in the admin center has it.</p></section>' +
+      '<section class="card" id="rem"><h3>Remediations</h3>' + errBox(D, 'remediations') + table(['Script package', 'Detection', 'Remediation', 'Last update', 'Output'], remRows) +
+      '<p class="muted">Per-device remediation states can lag well behind the overview (seen: more than an hour). Empty does not mean the script did not run.</p></section>' +
+      '<section class="card" id="act"><h3>Remote actions</h3>' + table(['Action', 'State', 'Started', 'Last update'], actRows) + '</section>' +
+      '<div class="ft">Device triage · MDDMI-TS Toolbox</div></div></div>';
+    if (forFile) return html;
+    $('rep').innerHTML = html;
+  }
+
+  $('rep').addEventListener('click', function (e) {
+    var a = e.target.closest('a[href^="#"]'); if (!a) return;
+    e.preventDefault(); var t = $('rep').querySelector(a.getAttribute('href')); if (t) t.scrollIntoView({ behavior: 'smooth' });
+  });
+
+  $('download').addEventListener('click', function () {
+    if (!lastData) return;
+    var name = (lastData.device.deviceName || 'device').replace(/[^\w.-]/g, '_');
+    var doc = '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Device triage ' + esc(lastData.device.deviceName) + '</title><style>body{margin:0;background:#F5F6F8}' +
+      $('repCss').textContent + '.rep{border-radius:0;min-height:100vh}.rep .bd{max-width:1200px;margin:0 auto}</style></head><body>' + render(lastData, true) + '</body></html>';
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([doc], { type: 'text/html' }));
+    a.download = 'DeviceTriage-' + name + '-' + new Date().toISOString().slice(0, 16).replace(/[:T]/g, '') + '.html';
+    document.body.appendChild(a); a.click(); a.remove();
+  });
+
+  // ---------- sample data (shape of real Graph answers from a lab device, names and IDs replaced) ----------
+  $('demo').addEventListener('click', function () {
+    var now = Date.now(), iso = function (minAgo) { return new Date(now - minAgo * 60000).toISOString().replace(/\.\d+Z$/, 'Z'); };
+    var dev = '00000000-0000-4000-8000-000000000001';
+    lastData = { at: new Date().toISOString(), errors: {},
+      device: { id: dev, deviceName: 'CL3-Sample', userPrincipalName: 'etc99@contoso.example', userDisplayName: 'etc99', userId: '00000000-0000-4000-8000-000000000099', operatingSystem: 'Windows', osVersion: '10.0.26300.9457',
+        complianceState: 'inGracePeriod', lastSyncDateTime: iso(35), enrolledDateTime: iso(60 * 5), managementAgent: 'mdm', azureADDeviceId: '00000000-0000-4000-8000-0000000000aa', joinType: 'azureADJoined',
+        deviceEnrollmentType: 'windowsAzureADJoin', model: 'Virtual Machine', manufacturer: 'Microsoft Corporation', serialNumber: '0000-0000-0000-0000-0000-0000-00', freeStorageSpaceInBytes: 96636764160, totalStorageSpaceInBytes: 135291469824,
+        isEncrypted: true, managedDeviceOwnerType: 'company', autopilotEnrolled: false,
+        deviceActionResults: [{ actionName: 'initiateOnDemandProactiveRemediation', actionState: 'done', startDateTime: iso(130), lastUpdatedDateTime: iso(128) }, { actionName: 'syncDevice', actionState: 'done', startDateTime: iso(40), lastUpdatedDateTime: iso(36) }] },
+      compliance: [
+        { id: 'a', displayName: 'Win Basic Compliance', userPrincipalName: 'System account', state: 'nonCompliant', settingCount: 6, settings: [
+          { settingName: 'Windows10CompliancePolicy.SecureBootEnabled', state: 'error', errorCode: -2016345708, userPrincipalName: 'System account' },
+          { settingName: 'Windows10CompliancePolicy.DeviceThreatProtectionEnabled', state: 'nonCompliant', errorCode: 0, userPrincipalName: 'System account' }] },
+        { id: 'b', displayName: 'Win Basic Compliance', userPrincipalName: 'etc99@contoso.example', state: 'compliant', settingCount: 6, settings: [] },
+        { id: 'c', displayName: 'Default Device Compliance Policy', userPrincipalName: 'System account', state: 'compliant', settingCount: 3, settings: [] }],
+      config: [
+        { PolicyId: '1', PolicyName: 'Win BitLocker Recovery Settings', UnifiedPolicyType_loc: 'BitLocker', UPN: 'etc99@contoso.example', ReportStatus: 'Succeeded', ReportStatus_loc: 'Succeeded', PspdpuLastModifiedTimeUtc: iso(150).replace('Z', '') },
+        { PolicyId: '2', PolicyName: 'Win Cloud Kerberos SSO', UnifiedPolicyType_loc: 'Custom', UPN: '', ReportStatus: 'Succeeded', ReportStatus_loc: 'Succeeded', PspdpuLastModifiedTimeUtc: iso(151).replace('Z', '') },
+        { PolicyId: '3', PolicyName: 'Win Remove Default Store Apps', UnifiedPolicyType_loc: 'Settings Catalog', UPN: '', ReportStatus: 'NotApplicable', ReportStatus_loc: 'Not applicable', PspdpuLastModifiedTimeUtc: iso(151).replace('Z', '') },
+        { PolicyId: '4', PolicyName: 'etc99-Kiosk Browser', UnifiedPolicyType_loc: 'Settings Catalog', UPN: '', ReportStatus: 'Error', ReportStatus_loc: 'Error', PspdpuLastModifiedTimeUtc: iso(90).replace('Z', '') },
+        { PolicyId: '5', PolicyName: 'Win Intune data collection policy', UnifiedPolicyType_loc: 'Windows health monitoring', UPN: '', ReportStatus: 'Succeeded', ReportStatus_loc: 'Succeeded', PspdpuLastModifiedTimeUtc: iso(151).replace('Z', '') },
+        { PolicyId: '6', PolicyName: 'Win Update Ring Pilot', UnifiedPolicyType_loc: 'Update rings', UPN: '', ReportStatus: 'Pending', ReportStatus_loc: 'Pending', PspdpuLastModifiedTimeUtc: iso(20).replace('Z', '') }],
+      apps: [
+        { displayName: 'Company Portal', mobileAppIntent: 'requiredInstall', displayVersion: '11.2.2115.0', installState: 'installed' },
+        { displayName: 'iTunes (x64)', mobileAppIntent: 'available', displayVersion: '12.13.10.3', installState: 'failed' },
+        { displayName: 'Remote Desktop Agent Boot Loader', mobileAppIntent: 'requiredInstall', displayVersion: '1.0.11388.1600', installState: 'installed' },
+        { displayName: 'Microsoft 365 Apps', mobileAppIntent: 'requiredInstall', displayVersion: '', installState: 'installed' },
+        { displayName: 'Dell Command | Endpoint Configure', mobileAppIntent: 'available', displayVersion: '2.0.1.3', installState: 'unknown' }],
+      remediations: [
+        { policyName: 'etc99-Sensor2', detectionState: 'fail', remediationState: 'skipped', lastStateUpdateDateTime: iso(95), preRemediationDetectionScriptOutput: 'ISSUES Uptime=2.1d; Disk=71% | Join=AzureAD; Defender=Running' },
+        { policyName: 'Auto accept SSO permissions', detectionState: 'fail', remediationState: 'success', lastStateUpdateDateTime: iso(125), preRemediationDetectionScriptOutput: 'Not accepted' }]
+    };
+    show('repBox', true); render(lastData, false);
+    setMsg($('repMsg'), 'Sample data – not from your tenant.', 'ok');
+    $('repBox').scrollIntoView({ behavior: 'smooth' });
+  });
+
+  if (typeof msal === 'undefined') { setMsg($('setupMsg'), 'The sign-in library could not be loaded (cdn.jsdelivr.net blocked?). Sample data still works.', 'err'); return; }
+  init().catch(function (e) { setMsg($('setupMsg'), e.message, 'err'); });
+})();
+</script>
+{% endraw %}
