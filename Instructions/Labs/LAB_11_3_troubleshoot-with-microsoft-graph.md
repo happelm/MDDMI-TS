@@ -77,7 +77,7 @@ One device has three IDs. Most failed Graph calls in support use the wrong one:
 
    Graph Explorer does not show this response ("This response contains content that may not be viewable on this editor"): select **Click to download file** and open the file in Notepad. The response has a `Schema` (column names) and `Values` (one array per device). Find the row of `CL3-yourname`. A failed install shows the same `HexErrorCode` as `Get-Win32AppState.ps1` in Lab 11.1 – the service view and the device view of one error.
 
-6. Method **GET** – find the ID of your remediation `etcX-Reg` from Lab 6.1 (and `etcX-Sensor` from Lab 11.2, if you built it):
+6. Method **GET** – find the ID of your remediation `etcX-Reg` from Lab 6.1 (and `etcX-Sensor2` from Lab 11.2):
 
    ```text
    https://graph.microsoft.com/beta/deviceManagement/deviceHealthScripts?$filter=startswith(displayName,'etcX-')&$select=id,displayName
