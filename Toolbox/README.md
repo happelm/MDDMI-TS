@@ -32,7 +32,7 @@ Once per tenant, by an admin who can grant consent:
 1. Entra admin center → **App registrations** → **New registration**: name `Intune remediation results`, accounts in this organizational directory only.
 2. Redirect URI: platform **Single-page application**, `https://happelm.github.io/MDDMI-TS/Toolbox/Builders/remediation-results.html`.
 3. API permissions → Microsoft Graph → **Delegated** → `DeviceManagementScripts.Read.All` → **Grant admin consent**.
-4. Give the users the **Directory (tenant) ID** and the **Application (client) ID**. The page stores both only in their browser.
+4. Give the users the **Directory (tenant) ID** and the **Application (client) ID** – easiest as a link: open the page, enter both IDs, select **Share connection**, pick how long the link is valid (10 minutes, 8 hours or no limit), **Copy link** and post it in the course chat. Opening the link fills in both IDs; the page stores them only in the user's browser.
 
 The page signs in as the user: their Intune role and scope tags still decide which remediations and devices they see.
 Permission source: Microsoft Learn – [List deviceHealthScriptDeviceStates](https://learn.microsoft.com/graph/api/intune-devices-devicehealthscriptdevicestate-list?view=graph-rest-beta).
