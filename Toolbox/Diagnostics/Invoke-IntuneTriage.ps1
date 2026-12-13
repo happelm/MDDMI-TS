@@ -29,6 +29,9 @@
 .PARAMETER IncludeMdmDiagnostics
     Also run mdmdiagnosticstool.exe and add its zip (takes a minute or two).
 
+.PARAMETER NoOpen
+    Do not open the HTML summary in Microsoft Edge at the end (for example when the script runs unattended).
+
 .EXAMPLE
     PowerShell.exe -ExecutionPolicy Bypass -File .\Invoke-IntuneTriage.ps1 -IncludeMdmDiagnostics
 
@@ -40,7 +43,8 @@
 param(
     [int]$Hours = 24,
     [string]$OutputFolder = 'C:\Temp',
-    [switch]$IncludeMdmDiagnostics
+    [switch]$IncludeMdmDiagnostics,
+    [switch]$NoOpen
 )
 
 $ErrorActionPreference = 'Continue'
@@ -359,3 +363,12 @@ Write-Host ''
 Write-Host "Summary: $htmlPath"
 Write-Host "Bundle:  $zip"
 $findings | ForEach-Object { Write-Host "- $_" }
+
+# Open the summary in Edge; fall back to the default app for .html
+if (-not $NoOpen -and [Environment]::UserInteractive) {
+    try { Start-Process -FilePath 'msedge.exe' -ArgumentList ('"{0}"' -f $htmlPath) -ErrorAction Stop }
+    catch {
+        try { Invoke-Item -Path $htmlPath -ErrorAction Stop }
+        catch { Write-Warning "Could not open the summary: $($_.Exception.Message)" }
+    }
+}
