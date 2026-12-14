@@ -358,6 +358,7 @@ You sign in with your own account, so your Intune role decides what you see. Not
     compBad.forEach(function (p) {
       var bad = (p.settings || []).filter(function (s) { return BAD_RE.test(s.state || ''); });
       var names = bad.map(function (s) { return (s.settingName || s.setting || '').split('.').pop() + (s.errorCode ? ' (' + hex(s.errorCode) + ')' : ''); });
+      if (!names.length) names = ['no failing setting reported (' + (p.settings || []).length + ' of ' + (p.settingCount == null ? '?' : p.settingCount) + ' settings in the report)'];
       var lag = p.effState !== p.state ? ' (policy row says ' + p.state + ')' : '';
       if (cs === 'compliant') find('warn', 'Report mismatch: the device is compliant, but the setting report of "' + p.displayName + '"' + (p.userPrincipalName ? ' for ' + p.userPrincipalName : '') + ' still shows ' + (names.length ? names.join(', ') : p.effState) + '. The device state is what Conditional Access uses; policy and setting reports can lag behind it – re-check after the next check-in.', 'comp');
       else find('bad', 'Compliance policy "' + p.displayName + '" is ' + p.effState + (p.userPrincipalName ? ' for ' + p.userPrincipalName : '') + lag + (names.length ? ': ' + names.join(', ') : ''), 'comp');
@@ -441,6 +442,9 @@ You sign in with your own account, so your Intune role decides what you see. Not
       (p.settings || []).filter(function (s) { return BAD_RE.test(s.state || ''); }).forEach(function (s) {
         compRows.push('<tr class="sub' + (p.superseded ? ' old' : '') + '">' + td(s.settingName || s.setting || '') + td(s.userPrincipalName || s.userName || '') + td(s.state, stateClass(s.state)) + td(codeLink(s.errorCode) + (s.errorDescription ? ' ' + esc(s.errorDescription) : '') + (s.currentValue ? ' current: ' + esc(s.currentValue) : ''), 'mono', true) + '</tr>');
       });
+      if (!p.superseded && BAD_RE.test(st) && !(p.settings || []).some(function (x) { return BAD_RE.test(x.state || ''); }) && !p.settingsError) {
+        compRows.push('<tr class="sub"><td colspan="4" class="muted">The setting report has no failing setting for this user (' + (p.settings || []).length + ' of ' + (p.settingCount == null ? '?' : p.settingCount) + ' settings reported) – the report is incomplete or lags behind. Check the device in the admin center, sync, and load again.</td></tr>');
+      }
       if (p.settingsError) compRows.push('<tr class="sub"><td colspan="4" class="muted">Settings could not be loaded: ' + esc(p.settingsError) + '</td></tr>');
     });
 
