@@ -358,8 +358,9 @@ You sign in with your own account, so your Intune role decides what you see. Not
     compBad.forEach(function (p) {
       var bad = (p.settings || []).filter(function (s) { return BAD_RE.test(s.state || ''); });
       var names = bad.map(function (s) { return (s.settingName || s.setting || '').split('.').pop() + (s.errorCode ? ' (' + hex(s.errorCode) + ')' : ''); });
-      var lag = p.effState !== p.state ? ' (policy row still says ' + p.state + ')' : '';
-      find(cs === 'compliant' ? 'warn' : 'bad', 'Compliance policy "' + p.displayName + '" is ' + p.effState + (p.userPrincipalName ? ' for ' + p.userPrincipalName : '') + lag + (names.length ? ': ' + names.join(', ') : ''), 'comp');
+      var lag = p.effState !== p.state ? ' (policy row says ' + p.state + ')' : '';
+      if (cs === 'compliant') find('warn', 'Report mismatch: the device is compliant, but the setting report of "' + p.displayName + '"' + (p.userPrincipalName ? ' for ' + p.userPrincipalName : '') + ' still shows ' + (names.length ? names.join(', ') : p.effState) + '. The device state is what Conditional Access uses; policy and setting reports can lag behind it – re-check after the next check-in.', 'comp');
+      else find('bad', 'Compliance policy "' + p.displayName + '" is ' + p.effState + (p.userPrincipalName ? ' for ' + p.userPrincipalName : '') + lag + (names.length ? ': ' + names.join(', ') : ''), 'comp');
     });
     var compOld = comp.filter(function (p) { return p.superseded && BAD_RE.test(p.effState || p.state || ''); });
     if (compOld.length) find('info', compOld.length + ' older System-account evaluation(s) not compliant (' + compOld.map(function (p) { return p.displayName; }).join(', ') + ') – evaluated without a signed-in user; the admin center shows the evaluation of the last user. Shown greyed in the table.', 'comp');
@@ -436,7 +437,7 @@ You sign in with your own account, so your Intune role decides what you see. Not
     comp.slice().sort(function (a, b) { return rank(a) - rank(b) || String(a.displayName).localeCompare(String(b.displayName)); }).forEach(function (p) {
       var st = p.effState || p.state;
       var who = (p.userPrincipalName || '') + (p.superseded ? ' – older, no user signed in' : '');
-      compRows.push('<tr' + (p.superseded ? ' class="old"' : '') + '>' + td(p.displayName) + td(who) + td(st + (st !== p.state ? ' (policy row: ' + p.state + ')' : ''), p.superseded ? 'muted' : stateClass(st)) + td(p.settingCount == null ? '' : p.settingCount) + '</tr>');
+      compRows.push('<tr' + (p.superseded ? ' class="old"' : '') + '>' + td(p.displayName) + td(who) + td(st + (st !== p.state ? ' (policy row: ' + p.state + ')' : ''), p.superseded ? 'muted' : (cs === 'compliant' && stateClass(st) === 'bad') ? 'warn' : stateClass(st)) + td(p.settingCount == null ? '' : p.settingCount) + '</tr>');
       (p.settings || []).filter(function (s) { return BAD_RE.test(s.state || ''); }).forEach(function (s) {
         compRows.push('<tr class="sub' + (p.superseded ? ' old' : '') + '">' + td(s.settingName || s.setting || '') + td(s.userPrincipalName || s.userName || '') + td(s.state, stateClass(s.state)) + td(codeLink(s.errorCode) + (s.errorDescription ? ' ' + esc(s.errorDescription) : '') + (s.currentValue ? ' current: ' + esc(s.currentValue) : ''), 'mono', true) + '</tr>');
       });
@@ -470,7 +471,7 @@ You sign in with your own account, so your Intune role decides what you see. Not
       '<section class="card"><h3>App install status</h3>' + (D.apps ? stackBar([{ l: 'Installed', n: aOk, c: C.ok }, { l: 'Failed', n: aFail, c: C.bad }, { l: 'Pending', n: aPend, c: C.warn }, { l: 'Not installed / unknown', n: aOther, c: C.neutral }]) : errBox(D, 'apps')) + '</section></div>' +
       '<section class="card" id="dev"><h3>Device</h3>' + kvHtml + '</section>' +
       '<section class="card" id="comp"><h3>Compliance policies</h3>' + errBox(D, 'compliance') + table(['Policy / setting', 'User', 'State', 'Settings / error code'], compRows) +
-      '<p class="muted">One row per policy and user. The state comes from the setting rows (the policy row can lag behind them). A System-account row is an evaluation without a signed-in user; when a user row exists, it is older and greyed out – the admin center shows the last user. Error codes open the Error code decoder.</p></section>' +
+      '<p class="muted">One row per policy and user. The state comes from the setting rows; the policy row and the setting rows can both lag behind the device compliance state (seen in the lab), which is the one Conditional Access uses. A System-account row is an evaluation without a signed-in user; when a user row exists, it is older and greyed out – the admin center shows the last user. Error codes open the Error code decoder.</p></section>' +
       '<section class="card" id="cfg"><h3>Configuration profiles</h3>' + errBox(D, 'config') + table(['Policy', 'Type', 'User', 'Status', 'Last report'], cfgRows) + '</section>' +
       '<section class="card" id="apps"><h3>Apps</h3>' + errBox(D, 'apps') + table(['App', 'Intent', 'Version', 'Install state'], appRows) +
       '<p class="muted">Apps targeted at the primary user and the device. Graph returns no error code here – the app\'s Device install status in the admin center has it.</p></section>' +
