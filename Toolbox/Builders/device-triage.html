@@ -362,7 +362,7 @@ You sign in with your own account, so your Intune role decides what you see. Not
       find(cs === 'compliant' ? 'warn' : 'bad', 'Compliance policy "' + p.displayName + '" is ' + p.effState + (p.userPrincipalName ? ' for ' + p.userPrincipalName : '') + lag + (names.length ? ': ' + names.join(', ') : ''), 'comp');
     });
     var compOld = comp.filter(function (p) { return p.superseded && BAD_RE.test(p.effState || p.state || ''); });
-    if (compOld.length) find('info', compOld.length + ' older System-account evaluation(s) not compliant (' + compOld.map(function (p) { return p.displayName; }).join(', ') + ') – evaluated without a signed-in user; the admin center shows the last user's evaluation. Shown greyed in the table.', 'comp');
+    if (compOld.length) find('info', compOld.length + ' older System-account evaluation(s) not compliant (' + compOld.map(function (p) { return p.displayName; }).join(', ') + ') – evaluated without a signed-in user; the admin center shows the evaluation of the last user. Shown greyed in the table.', 'comp');
     if (cs === 'inGracePeriod') find('warn', 'Device is in its grace period – it becomes noncompliant when the grace period ends unless the failing settings are fixed.', 'comp');
     else if (/noncompliant|error|conflict/i.test(cs) && !compBad.length) find('bad', 'Device compliance state is ' + cs + '.', 'comp');
 
