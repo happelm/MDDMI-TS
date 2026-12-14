@@ -51,7 +51,7 @@ title: 'Device triage'
 .rep tbody tr:nth-child(even){background:#FAFBFC}.rep table tr{border:0;background:transparent}
 .rep td.ok{color:var(--ok);font-weight:600}.rep td.bad{color:var(--bad);font-weight:600}.rep td.warn{color:var(--warn);font-weight:600}.rep td.muted{color:var(--muted)}
 .rep td.mono{font-family:Consolas,ui-monospace,monospace;font-size:12px}
-.rep tr.sub td{background:#FFF8F8;font-size:12px}.rep tr.sub td:first-child{padding-left:24px}
+.rep tr.sub td{background:#FFF8F8;font-size:12px}.rep tr.old td{opacity:.55}.rep tr.sub.old td{background:transparent}.rep tr.sub td:first-child{padding-left:24px}
 .rep .muted{color:var(--muted)}.rep .chart{max-width:100%;height:auto;display:block}
 .rep .legend{display:flex;flex-wrap:wrap;gap:14px;margin-top:8px;font-size:12px}.rep .legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px}
 .rep .kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:2px 24px;font-size:13px}
@@ -242,6 +242,22 @@ You sign in with your own account, so your Intune role decides what you see. Not
   $('reload').addEventListener('click', function () { if (current) triage(current); });
 
   // ---------- collect ----------
+  var SYS_USER = '00000000-0000-0000-0000-000000000000';
+  var BAD_RE = /nonCompliant|error|conflict/i;
+  // Learn (Monitor compliance): reports show the status of the LAST user on the device; "System account"
+  // appears only when no user was signed in during the last check. So when a policy has a user row,
+  // its System-account row is an older evaluation without user and is shown muted, not as a finding.
+  function prepCompliance(states) {
+    states.forEach(function (s) {
+      s.isSystem = s.userId === SYS_USER || /^system account$/i.test(s.userPrincipalName || '');
+      var bad = (s.settings || []).filter(function (x) { return BAD_RE.test(x.state || ''); });
+      s.effState = bad.length ? (bad.some(function (x) { return /nonCompliant/i.test(x.state); }) ? 'nonCompliant' : bad[0].state) : s.state;
+    });
+    states.forEach(function (s) {
+      s.superseded = s.isSystem && states.some(function (o) { return o.id === s.id && !o.isSystem; });
+    });
+    return states;
+  }
   var DEV_SELECT = 'id,deviceName,userPrincipalName,userDisplayName,userId,operatingSystem,osVersion,complianceState,lastSyncDateTime,enrolledDateTime,managementAgent,azureADDeviceId,joinType,deviceEnrollmentType,model,manufacturer,serialNumber,freeStorageSpaceInBytes,totalStorageSpaceInBytes,deviceActionResults,isEncrypted,ownerType,managedDeviceOwnerType,managementState,autopilotEnrolled,skuFamily';
   var CFG_FILTER = "((PolicyBaseTypeName eq 'Microsoft.Management.Services.Api.DeviceConfiguration') or (PolicyBaseTypeName eq 'DeviceManagementConfigurationPolicy') or (PolicyBaseTypeName eq 'DeviceConfigurationAdmxPolicy') or (PolicyBaseTypeName eq 'Microsoft.Management.Services.Api.DeviceManagementIntent')) and (IntuneDeviceId eq '{id}')";
 
@@ -253,12 +269,20 @@ You sign in with your own account, so your Intune role decides what you see. Not
     await Promise.all([
       part('compliance', async function () {
         var states = await graphAll(base + '/deviceCompliancePolicyStates');
-        await Promise.all(states.map(async function (s) {
-          if (!/nonCompliant|error|conflict/i.test(s.state || '')) { s.settings = []; return; }
-          try { s.settings = await graphAll(base + '/deviceCompliancePolicyStates/' + encodeURIComponent(s.id) + '/settingStates'); }
-          catch (e) { s.settings = []; s.settingsError = e.message; }
+        // settingStates per policy hold the rows of ALL users (System account + signed-in user);
+        // the policy-level state can lag behind them, so always load and split them per user.
+        var ids = states.map(function (s) { return s.id; }).filter(function (v, i, a) { return a.indexOf(v) === i; });
+        var byPol = {};
+        await Promise.all(ids.map(async function (pid) {
+          try { byPol[pid] = { list: await graphAll(base + '/deviceCompliancePolicyStates/' + encodeURIComponent(pid) + '/settingStates') }; }
+          catch (e) { byPol[pid] = { list: [], err: e.message }; }
         }));
-        return states;
+        states.forEach(function (s) {
+          var b = byPol[s.id] || { list: [] };
+          s.settings = b.list.filter(function (x) { return !x.userId || !s.userId || x.userId === s.userId; });
+          if (b.err) s.settingsError = b.err;
+        });
+        return prepCompliance(states);
       }),
       part('config', async function () {
         var out = [], skip = 0, total = 1;
@@ -330,12 +354,15 @@ You sign in with your own account, so your Intune role decides what you see. Not
 
     // compliance
     var comp = D.compliance || [];
-    var compBad = comp.filter(function (p) { return /nonCompliant|error|conflict/i.test(p.state || ''); });
+    var compBad = comp.filter(function (p) { return !p.superseded && BAD_RE.test(p.effState || p.state || ''); });
     compBad.forEach(function (p) {
-      var bad = (p.settings || []).filter(function (s) { return /nonCompliant|error|conflict/i.test(s.state || ''); });
+      var bad = (p.settings || []).filter(function (s) { return BAD_RE.test(s.state || ''); });
       var names = bad.map(function (s) { return (s.settingName || s.setting || '').split('.').pop() + (s.errorCode ? ' (' + hex(s.errorCode) + ')' : ''); });
-      find(cs === 'compliant' ? 'warn' : 'bad', 'Compliance policy "' + p.displayName + '" is ' + p.state + (p.userPrincipalName ? ' for ' + p.userPrincipalName : '') + (names.length ? ': ' + names.join(', ') : ''), 'comp');
+      var lag = p.effState !== p.state ? ' (policy row still says ' + p.state + ')' : '';
+      find(cs === 'compliant' ? 'warn' : 'bad', 'Compliance policy "' + p.displayName + '" is ' + p.effState + (p.userPrincipalName ? ' for ' + p.userPrincipalName : '') + lag + (names.length ? ': ' + names.join(', ') : ''), 'comp');
     });
+    var compOld = comp.filter(function (p) { return p.superseded && BAD_RE.test(p.effState || p.state || ''); });
+    if (compOld.length) find('info', compOld.length + ' older System-account evaluation(s) not compliant (' + compOld.map(function (p) { return p.displayName; }).join(', ') + ') – evaluated without a signed-in user; the admin center shows the last user's evaluation. Shown greyed in the table.', 'comp');
     if (cs === 'inGracePeriod') find('warn', 'Device is in its grace period – it becomes noncompliant when the grace period ends unless the failing settings are fixed.', 'comp');
     else if (/noncompliant|error|conflict/i.test(cs) && !compBad.length) find('bad', 'Device compliance state is ' + cs + '.', 'comp');
 
@@ -405,10 +432,13 @@ You sign in with your own account, so your Intune role decides what you see. Not
 
     // compliance table
     var compRows = [];
-    comp.slice().sort(function (a, b) { return stateClass(b.state) === 'bad' ? 1 : -1; }).forEach(function (p) {
-      compRows.push('<tr>' + td(p.displayName) + td(p.userPrincipalName || '') + td(p.state, stateClass(p.state)) + td(p.settingCount == null ? '' : p.settingCount) + '</tr>');
-      (p.settings || []).filter(function (s) { return /nonCompliant|error|conflict/i.test(s.state || ''); }).forEach(function (s) {
-        compRows.push('<tr class="sub">' + td(s.settingName || s.setting || '') + td(s.userPrincipalName || s.userName || '') + td(s.state, stateClass(s.state)) + td(codeLink(s.errorCode) + (s.errorDescription ? ' ' + esc(s.errorDescription) : '') + (s.currentValue ? ' current: ' + esc(s.currentValue) : ''), 'mono', true) + '</tr>');
+    var rank = function (p) { return p.superseded ? 3 : stateClass(p.effState || p.state) === 'bad' ? 0 : stateClass(p.effState || p.state) === 'warn' ? 1 : 2; };
+    comp.slice().sort(function (a, b) { return rank(a) - rank(b) || String(a.displayName).localeCompare(String(b.displayName)); }).forEach(function (p) {
+      var st = p.effState || p.state;
+      var who = (p.userPrincipalName || '') + (p.superseded ? ' – older, no user signed in' : '');
+      compRows.push('<tr' + (p.superseded ? ' class="old"' : '') + '>' + td(p.displayName) + td(who) + td(st + (st !== p.state ? ' (policy row: ' + p.state + ')' : ''), p.superseded ? 'muted' : stateClass(st)) + td(p.settingCount == null ? '' : p.settingCount) + '</tr>');
+      (p.settings || []).filter(function (s) { return BAD_RE.test(s.state || ''); }).forEach(function (s) {
+        compRows.push('<tr class="sub' + (p.superseded ? ' old' : '') + '">' + td(s.settingName || s.setting || '') + td(s.userPrincipalName || s.userName || '') + td(s.state, stateClass(s.state)) + td(codeLink(s.errorCode) + (s.errorDescription ? ' ' + esc(s.errorDescription) : '') + (s.currentValue ? ' current: ' + esc(s.currentValue) : ''), 'mono', true) + '</tr>');
       });
       if (p.settingsError) compRows.push('<tr class="sub"><td colspan="4" class="muted">Settings could not be loaded: ' + esc(p.settingsError) + '</td></tr>');
     });
@@ -420,7 +450,7 @@ You sign in with your own account, so your Intune role decides what you see. Not
 
     // apps table
     var appRows = apps.slice().sort(function (a, b) { var x = { bad: 0, warn: 1, muted: 2, ok: 3 }; return x[stateClass(a.installState)] - x[stateClass(b.installState)] || String(a.displayName).localeCompare(String(b.displayName)); }).map(function (a) {
-      return '<tr>' + td(a.displayName) + td(a.mobileAppIntent) + td(a.displayVersion) + td(a.installState, stateClass(a.installState)) + '</tr>';
+      return '<tr>' + td(a.displayName) + td(a.mobileAppIntent) + (a.displayVersion ? td(a.displayVersion) : '<td class="muted" title="No version in Intune for this app type (e.g. Microsoft 365 Apps installs the current build of its update channel)">–</td>') + td(a.installState, stateClass(a.installState)) + '</tr>';
     });
 
     // remediation table
@@ -440,7 +470,7 @@ You sign in with your own account, so your Intune role decides what you see. Not
       '<section class="card"><h3>App install status</h3>' + (D.apps ? stackBar([{ l: 'Installed', n: aOk, c: C.ok }, { l: 'Failed', n: aFail, c: C.bad }, { l: 'Pending', n: aPend, c: C.warn }, { l: 'Not installed / unknown', n: aOther, c: C.neutral }]) : errBox(D, 'apps')) + '</section></div>' +
       '<section class="card" id="dev"><h3>Device</h3>' + kvHtml + '</section>' +
       '<section class="card" id="comp"><h3>Compliance policies</h3>' + errBox(D, 'compliance') + table(['Policy / setting', 'User', 'State', 'Settings / error code'], compRows) +
-      '<p class="muted">One row per policy and user; the system account evaluates device settings. Error codes open the Error code decoder.</p></section>' +
+      '<p class="muted">One row per policy and user. The state comes from the setting rows (the policy row can lag behind them). A System-account row is an evaluation without a signed-in user; when a user row exists, it is older and greyed out – the admin center shows the last user. Error codes open the Error code decoder.</p></section>' +
       '<section class="card" id="cfg"><h3>Configuration profiles</h3>' + errBox(D, 'config') + table(['Policy', 'Type', 'User', 'Status', 'Last report'], cfgRows) + '</section>' +
       '<section class="card" id="apps"><h3>Apps</h3>' + errBox(D, 'apps') + table(['App', 'Intent', 'Version', 'Install state'], appRows) +
       '<p class="muted">Apps targeted at the primary user and the device. Graph returns no error code here – the app\'s Device install status in the admin center has it.</p></section>' +
@@ -478,12 +508,13 @@ You sign in with your own account, so your Intune role decides what you see. Not
         deviceEnrollmentType: 'windowsAzureADJoin', model: 'Virtual Machine', manufacturer: 'Microsoft Corporation', serialNumber: '0000-0000-0000-0000-0000-0000-00', freeStorageSpaceInBytes: 96636764160, totalStorageSpaceInBytes: 135291469824,
         isEncrypted: true, managedDeviceOwnerType: 'company', autopilotEnrolled: false,
         deviceActionResults: [{ actionName: 'initiateOnDemandProactiveRemediation', actionState: 'done', startDateTime: iso(130), lastUpdatedDateTime: iso(128) }, { actionName: 'rebootNow', actionState: 'done', startDateTime: iso(400), lastUpdatedDateTime: iso(395) }] },
-      compliance: [
-        { id: 'a', displayName: 'Win Basic Compliance', userPrincipalName: 'System account', state: 'nonCompliant', settingCount: 6, settings: [
-          { settingName: 'Windows10CompliancePolicy.SecureBootEnabled', state: 'error', errorCode: -2016345708, userPrincipalName: 'System account' },
-          { settingName: 'Windows10CompliancePolicy.DeviceThreatProtectionEnabled', state: 'nonCompliant', errorCode: 0, userPrincipalName: 'System account' }] },
-        { id: 'b', displayName: 'Win Basic Compliance', userPrincipalName: 'etc99@contoso.example', state: 'compliant', settingCount: 6, settings: [] },
-        { id: 'c', displayName: 'Default Device Compliance Policy', userPrincipalName: 'System account', state: 'compliant', settingCount: 3, settings: [] }],
+      compliance: prepCompliance([
+        { id: 'a', displayName: 'Win Basic Compliance', userId: SYS_USER, userPrincipalName: 'System account', state: 'nonCompliant', settingCount: 6, settings: [
+          { settingName: 'Windows10CompliancePolicy.SecureBootEnabled', state: 'error', errorCode: -2016345708, userPrincipalName: '' },
+          { settingName: 'Windows10CompliancePolicy.DeviceThreatProtectionRequiredSecurityLevel', state: 'nonCompliant', errorCode: 0, userPrincipalName: '' }] },
+        { id: 'a', displayName: 'Win Basic Compliance', userId: '11111111-1111-4111-8111-111111111111', userPrincipalName: 'etc99@contoso.example', state: 'compliant', settingCount: 6, settings: [
+          { settingName: 'AutoAcceptSsoPermission', state: 'nonCompliant', errorCode: 0, userPrincipalName: 'etc99@contoso.example' }] },
+        { id: 'c', displayName: 'Default Device Compliance Policy', userId: '11111111-1111-4111-8111-111111111111', userPrincipalName: 'etc99@contoso.example', state: 'compliant', settingCount: 3, settings: [] }]),
       config: [
         { PolicyId: '1', PolicyName: 'Win BitLocker Recovery Settings', UnifiedPolicyType_loc: 'BitLocker', UPN: 'etc99@contoso.example', ReportStatus: 'Succeeded', ReportStatus_loc: 'Succeeded', PspdpuLastModifiedTimeUtc: iso(150).replace('Z', '') },
         { PolicyId: '2', PolicyName: 'Win Cloud Kerberos SSO', UnifiedPolicyType_loc: 'Custom', UPN: '', ReportStatus: 'Succeeded', ReportStatus_loc: 'Succeeded', PspdpuLastModifiedTimeUtc: iso(151).replace('Z', '') },
