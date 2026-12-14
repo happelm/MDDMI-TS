@@ -62,19 +62,9 @@ You sign in with your own account, so your Intune role decides what you see. Not
     <button class="primary" id="signIn">Sign in</button>
     <button id="signOut" class="hidden">Sign out</button>
     <button id="demo">Show sample data</button>
-    <button id="shareBtn">Share connection</button>
     <span class="who" id="who"></span>
   </div>
-  <div class="msg" id="setupMsg"></div>
-  <div id="shareBox" class="hidden">
-    <p class="hint">A link that fills in tenant ID and client ID for others – send it in the course chat instead of having the IDs typed. In the classroom, <code>Toolbox/Graph/Open-RemediationResults.ps1</code> finds both IDs and opens this page filled in. The IDs travel in the part after <code>#</code>, which the browser does not send to the web server. Tenant ID and client ID are not secrets: access still needs a sign-in, the admin consent and an Intune role that can read remediations.</p>
-    <div class="row">
-      <div><label for="shareValid">Link valid for</label><select id="shareValid"><option value="10">10 minutes</option><option value="480">8 hours</option><option value="0">no limit</option></select></div>
-      <div style="grid-column: span 2"><label for="shareLink">Link</label><input type="text" id="shareLink" readonly spellcheck="false"></div>
-    </div>
-    <div class="actions"><button class="primary" id="shareCopy">Copy link</button><span class="hint" id="shareInfo"></span></div>
-  </div>
-</fieldset>
+  <div class="msg" id="setupMsg"></div></fieldset>
 
 <fieldset id="pickBox" class="hidden">
   <legend>2. Remediation</legend>
@@ -137,34 +127,18 @@ You sign in with your own account, so your Intune role decides what you see. Not
   $('tenantId').value = load('tenantId');
   $('clientId').value = load('clientId');
 
-  // ---------- connection from a shared link: #tenant=...&client=...[&exp=unix seconds] ----------
+  // ---------- connection from Open-RemediationResults.ps1: #tenant=...&client=... ----------
   (function fromLink() {
     if (location.hash.indexOf('tenant=') < 0) return;
     var q = {};
     location.hash.slice(1).split('&').forEach(function (kv) { var i = kv.indexOf('='); if (i > 0) q[kv.slice(0, i)] = decodeURIComponent(kv.slice(i + 1)); });
     history.replaceState(null, '', location.pathname + location.search);
-    if (!isGuid(q.tenant || '') || !isGuid(q.client || '')) { setMsg($('setupMsg'), 'The connection link is incomplete – ask the trainer for a new one.', 'err'); return; }
-    if (q.exp && Date.now() / 1000 > Number(q.exp)) { setMsg($('setupMsg'), 'The connection link has expired – ask the trainer for a new one.', 'err'); return; }
+    if (!isGuid(q.tenant || '') || !isGuid(q.client || '')) { setMsg($('setupMsg'), 'The link is incomplete – run Open-RemediationResults.ps1 again or enter both IDs.', 'err'); return; }
     if (q.tenant !== load('tenantId') || q.client !== load('clientId')) { try { sessionStorage.clear(); } catch (e) {} }
     store('tenantId', q.tenant); store('clientId', q.client);
     $('tenantId').value = q.tenant; $('clientId').value = q.client;
     setMsg($('setupMsg'), 'Tenant ID and client ID filled in from the link. Select Sign in.', 'ok');
   })();
-
-  function shareLink() {
-    var t = $('tenantId').value.trim(), c = $('clientId').value.trim(), m = Number($('shareValid').value);
-    if (!isGuid(t) || !isGuid(c)) { $('shareLink').value = ''; $('shareInfo').textContent = 'Enter tenant ID and client ID first.'; return; }
-    var link = redirectUri + '#tenant=' + t + '&client=' + c;
-    if (m) { var exp = Math.floor(Date.now() / 1000) + m * 60; link += '&exp=' + exp; $('shareInfo').textContent = 'Valid until ' + new Date(exp * 1000).toLocaleTimeString() + '.'; }
-    else $('shareInfo').textContent = 'No expiry.';
-    $('shareLink').value = link;
-  }
-  $('shareBtn').addEventListener('click', function () { var box = $('shareBox'); box.classList.toggle('hidden'); if (!box.classList.contains('hidden')) shareLink(); });
-  $('shareValid').addEventListener('change', shareLink);
-  $('shareCopy').addEventListener('click', function () {
-    shareLink(); var v = $('shareLink').value; if (!v) return;
-    (navigator.clipboard ? navigator.clipboard.writeText(v) : Promise.reject()).then(function () { $('shareInfo').textContent += ' Copied.'; }, function () { $('shareLink').select(); document.execCommand('copy'); });
-  });
 
   // ---------- sign-in ----------
   async function init() {

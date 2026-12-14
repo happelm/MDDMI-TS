@@ -47,7 +47,7 @@ Once per tenant, by an admin who can grant consent:
 1. Entra admin center → **App registrations** → **New registration**: name `Intune remediation results`, accounts in this organizational directory only.
 2. Redirect URI: platform **Single-page application**, `https://happelm.github.io/MDDMI-TS/Toolbox/Builders/remediation-results.html`.
 3. API permissions → Microsoft Graph → **Delegated** → `DeviceManagementScripts.Read.All` → **Grant admin consent**.
-4. Nothing to hand out: users run `Graph/Open-RemediationResults.ps1`, which takes the tenant ID from their sign-in, finds the client ID by the redirect URI (any app name) and opens the page with both filled in. For remote users without the script: open the page, enter both IDs, **Share connection** → **Copy link** and post the link. The page stores the IDs only in the user's browser.
+4. Nothing to hand out: users run `Graph/Open-RemediationResults.ps1`, which takes the tenant ID from their sign-in, finds the client ID by the redirect URI (any app name) and opens the page with both filled in. The page stores the IDs only in the user's browser.
 
 **Device triage** uses the same app registration (and the IDs the browser already stored for Remediation results):
 
