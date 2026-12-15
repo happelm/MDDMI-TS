@@ -129,9 +129,25 @@ Or run `dsregcmd /join`. The device appears in Entra ID right after the join; th
 
 CL1 and CL2 run the Configuration Manager client. After the hybrid join they're co-managed, and Intune policies apply only to workloads that are switched to Intune. Settings catalog policies follow the **Device Configuration** workload ([Learn](https://learn.microsoft.com/intune/configmgr/comanage/workloads#device-configuration)).
 
+No Group Policy for MDM auto-enrollment is needed: the Configuration Manager client enrolls the device with its Microsoft Entra device token, without a user sign-in. Learn recommends the Group Policy method only for hybrid joined devices that aren't managed with Configuration Manager ([Learn](https://learn.microsoft.com/intune/device-enrollment/enroll-devices#enrollment-for-windows)). The **MDM user scope** in Entra ID → Mobility (MDM and MAM) → Microsoft Intune must still include the users ([Learn](https://learn.microsoft.com/intune/configmgr/comanage/tutorial-co-manage-clients#configure-auto-enrollment-of-devices-to-intune)).
+
 1. On SCCM, in the Configuration Manager console, go to **Administration** > **Cloud Services** > **Cloud Attach**. If no co-management object exists yet, select **Configure Cloud Attach** and enable automatic enrollment in Intune for **All** ([Learn](https://learn.microsoft.com/intune/configmgr/cloud-attach/enable)).
 2. Select the co-management object > **Properties** > **Workloads**. Move all sliders to **Intune** ([Learn](https://learn.microsoft.com/intune/configmgr/comanage/how-to-switch-workloads#switch-workloads)).
-3. In the Intune admin center, check that CL1 and CL2 appear as co-managed and that the Windows Hello policy from section 7 shows **Succeeded** for both devices.
+3. If CL1/CL2 sit in the classroom network for the course, add that subnet as a boundary to the boundary group with site assignment and SCCM as management point and distribution point. Policy reaches already assigned clients without it (fallback to the default site boundary group, [Learn](https://learn.microsoft.com/intune/configmgr/core/servers/deploy/configure/boundary-groups#the-default-site-boundary-group)), but content and the site assignment of new clients need it.
+4. Enroll now instead of waiting. Configuration Manager randomizes the Intune enrollment ([Learn](https://learn.microsoft.com/intune/configmgr/comanage/how-to-enable)); `C:\Windows\CCM\Logs\CoManagementHandler.log` shows `EnrollPending=1, UseRandomization=1` and `Queuing enrollment timer to fire at <date>` – on the trainer pod that was the next day. `Could not check enrollment url` and `Device is not enrolled` in the same log only mean the device isn't enrolled yet. On CL1 and CL2, start the enrollment with the device token as SYSTEM (Terminal (Admin); `deviceenroller.exe` is community knowledge, not documented on Learn; tested on the trainer pod 2026-12-15):
+
+   ```powershell
+   $a = New-ScheduledTaskAction -Execute "$env:windir\System32\deviceenroller.exe" -Argument '/c /AutoEnrollMDMUsingAADDeviceCredential'
+   Register-ScheduledTask -TaskName 'MdmEnrollNow' -Action $a -User 'SYSTEM' -RunLevel Highest -Force | Out-Null
+   Start-ScheduledTask -TaskName 'MdmEnrollNow'
+   Start-Sleep 30
+   Get-WinEvent -LogName 'Microsoft-Windows-DeviceManagement-Enterprise-Diagnostic-Provider/Admin' -MaxEvents 10 |
+     Where-Object Id -in 75,76 | Select-Object TimeCreated, Id, Message
+   Unregister-ScheduledTask -TaskName 'MdmEnrollNow' -Confirm:$false
+   ```
+
+   Event 75 = enrolled, event 76 = failed with an error code.
+5. In the Intune admin center, check that CL1 and CL2 appear as co-managed and that the Windows Hello policy from section 7 shows **Succeeded** for both devices.
 
 ## 7. Windows Hello for Business with cloud Kerberos trust
 
