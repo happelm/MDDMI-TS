@@ -10,7 +10,7 @@ Trainer demo: the lab files share `\\mddmi.file.core.windows.net\labfiles` on Az
 
 The pod domain `smart.etc` needs the Microsoft Entra Kerberos server object for cloud Kerberos trust. Lab 8.1 and the DC1 demo use it for Windows Hello sign-in to on-premises resources. The Azure Files share itself doesn't need it: CL3/CL4 reach the share without line of sight to DC1.
 
-On DC1, in an elevated PowerShell (module `AzureADHybridAuthenticationManagement`):
+On DC1, in an elevated PowerShell (module `AzureADHybridAuthenticationManagement` version 2.4.71.0 – 2.6.269.0 fails, see [Hybrid join demo, section 3](hybrid-join-entra-kerberos.html#3-microsoft-entra-kerberos-server-object-and-trusted-domain-object)):
 
 ```powershell
 Get-AzureADKerberosServer -Domain smart.etc -UserPrincipalName <Global admin UPN> -DomainCredential (Get-Credential)
