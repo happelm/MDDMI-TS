@@ -1,3 +1,7 @@
+---
+title: 'Demo – MDM wins over GP'
+---
+
 # Demo – MDM wins over GP demo (CL1)
 
 The trainer pod shows a Group Policy / Intune conflict on CL1 in `smart.etc`: the same SmartScreen setting arrives from GPO-01 and from Intune, and **MDM Wins Over GP** decides. The registry and the event log show the result.

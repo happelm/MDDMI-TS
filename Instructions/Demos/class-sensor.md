@@ -1,3 +1,7 @@
+---
+title: 'Setup – Class sensor Sensor-ClientHealth'
+---
+
 # Setup – class sensor `Sensor-ClientHealth` (Lab 11.2)
 
 Lab 11.2 loads the results of one sensor for the whole class in Remediation results. Per-device remediation results reach the admin center and Graph only after a delay (more than two hours observed in the training tenant on 2026-12-13), so the class sensor runs before the course.

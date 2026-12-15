@@ -1,3 +1,7 @@
+---
+title: 'Demo – Hybrid join and Entra Kerberos'
+---
+
 # Demo – Hybrid join and Microsoft Entra Kerberos (CL1/CL2 demo)
 
 The trainer pod shows Microsoft Entra hybrid join and Windows Hello for Business cloud Kerberos trust on CL1 and CL2 in `smart.etc`. Participants' CL3/CL4 are Microsoft Entra joined only; this setup is a trainer demo.

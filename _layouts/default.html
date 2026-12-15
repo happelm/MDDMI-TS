@@ -45,6 +45,8 @@
   {% assign groups = labs | group_by_exp: "p", "p.lab.module" %}
   {% assign appendix = site.pages | where_exp: "p", "p.path == 'Instructions/Appendix.md'" | first %}
   {% assign notes = site.pages | where_exp: "p", "p.path contains 'Instructions/Notes/'" | sort: "path" %}
+  {% assign demos = site.pages | where_exp: "p", "p.path contains 'Instructions/Demos/'" | where_exp: "p", "p.name != 'README.md'" | sort: "path" %}
+  {% assign demoindex = site.pages | where_exp: "p", "p.path == 'Instructions/Demos/README.md'" | first %}
 
   <header class="topbar">
     <button class="menu-btn" type="button" onclick="document.body.classList.toggle('nav-open')">Labs</button>
@@ -90,6 +92,11 @@
         {% if rrv %}<li><a href="{{ rrv.url | relative_url }}"{% if rrv.url == page.url %} class="active"{% endif %}>Remediation results</a></li>{% endif %}
         {% assign dtr = site.pages | where_exp: "p", "p.path == 'Toolbox/Builders/device-triage.html'" | first %}
         {% if dtr %}<li><a href="{{ dtr.url | relative_url }}"{% if dtr.url == page.url %} class="active"{% endif %}>Device triage</a></li>{% endif %}
+      </ul>
+      <h4>Demos</h4>
+      <ul>
+        {% if demoindex %}<li><a href="{{ demoindex.url | relative_url }}"{% if demoindex.url == page.url %} class="active"{% endif %}>Overview</a></li>{% endif %}
+        {% for d in demos %}<li><a href="{{ d.url | relative_url }}"{% if d.url == page.url %} class="active"{% endif %}>{{ d.title | remove_first: 'Demo – ' | remove_first: 'Setup – ' }}</a></li>{% endfor %}
       </ul>
       <h4>Reference</h4>
       <ul>

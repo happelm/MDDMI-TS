@@ -1,3 +1,7 @@
+---
+title: 'Demos – overview'
+---
+
 # Demos – overview
 
 Trainer demos and setup checklists for the trainer pod in `smart.etc`. Participants work on CL3/CL4 only; everything here is shown by the trainer. Scripts are in [`Labfiles/Demos`](https://github.com/happelm/MDDMI-TS/tree/main/Labfiles/Demos).
