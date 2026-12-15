@@ -112,4 +112,4 @@ if (-not $rows) {
 }
 if ($PassThru) { return $rows }
 if ($GridView) { $rows | Out-GridView -Title 'PolicyManager: provider vs current' -Wait }
-else { $rows | Format-Table State, Area, Setting, ProviderValue, CurrentValue, Enrollment -AutoSize }
+else { $rows | Format-Table State, Area, Setting, ProviderValue, CurrentValue, ProviderGuid, Enrollment -AutoSize }
