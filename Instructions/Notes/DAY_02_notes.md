@@ -32,7 +32,7 @@ title: 'Day 2 notes – Scripts, protect, support'
 - An IME restart runs pending platform scripts, not remediations (lab observation, Lab 6.1).
 - Lab 6.2: on-demand remediation that removes the detection file and the GRS keys, then restarts the IME after three minutes – never assign it to a group.
 
-Sources: Learn – Use PowerShell scripts on Windows devices · Remediations
+Sources: Learn – [Use PowerShell scripts on Windows devices](https://learn.microsoft.com/intune/device-management/tools/run-powershell-scripts-windows) · [Remediations](https://learn.microsoft.com/intune/device-management/tools/deploy-remediations)
 
 ## 7. Compliance and Conditional Access
 
@@ -43,7 +43,7 @@ Sources: Learn – Use PowerShell scripts on Windows devices · Remediations
 - The result is always a device state written to the Entra device object – Conditional Access reads it there.
 - **Blocked?** Entra admin center → Sign-in logs, filter Conditional Access = Failure: the Conditional Access tab names the policy and what was missing; Device info shows what Entra knew. Errors: `53000` DeviceNotCompliant, `53001` DeviceNotDomainJoined, `53003` BlockedByConditionalAccess. Empty device info: the browser did not pass the device identity.
 
-Sources: Learn – Device compliance get started · Monitor results of your Intune device compliance policies · Conditional Access sign-in troubleshooting
+Sources: Learn – [Device compliance get started](https://learn.microsoft.com/intune/device-security/compliance/overview) · [Monitor results of your Intune device compliance policies](https://learn.microsoft.com/intune/device-security/compliance/monitor-policy) · [Conditional Access sign-in troubleshooting](https://learn.microsoft.com/entra/identity/conditional-access/troubleshoot-conditional-access)
 
 ## 8. SSO and Microsoft Entra Kerberos
 
@@ -59,7 +59,7 @@ Sources: Learn – Device compliance get started · Monitor results of your Intu
 | Kerberos server object | One per domain, keys current (`Get-AzureADKerberosServer`) |
 | `klist` | krbtgt from `KERBEROS.MICROSOFTONLINE.COM`, service ticket for the file server |
 
-Sources: Learn – Windows Hello for Business cloud Kerberos trust · Microsoft Entra Kerberos for Azure Files · Hybrid join using Microsoft Entra Kerberos · Web sign-in
+Sources: Learn – [Windows Hello for Business cloud Kerberos trust](https://learn.microsoft.com/windows/security/identity-protection/hello-for-business/deploy/hybrid-cloud-kerberos-trust) · [Microsoft Entra Kerberos for Azure Files](https://learn.microsoft.com/azure/storage/files/storage-files-identity-auth-hybrid-identities-enable) · [Hybrid join using Microsoft Entra Kerberos](https://learn.microsoft.com/entra/identity/devices/how-to-hybrid-join-using-microsoft-entra-kerberos) · [Web sign-in](https://learn.microsoft.com/windows/security/identity-protection/web-sign-in/)
 
 ## 9. Legacy management conflicts (demo)
 
@@ -67,7 +67,7 @@ Sources: Learn – Windows Hello for Business cloud Kerberos trust · Microsoft 
 - Authority: `HKLM\SOFTWARE\Microsoft\DeviceManageabilityCSP\Provider\MS DM Server`, `ConfigInfo` – `1` Intune, `2` Configuration Manager (community source; the key alone takes effect only after a co-management baseline/compliance trigger).
 - Group Policy wins over MDM by default. **MDM Wins Over GP** (Policy CSP ControlPolicyConflict) blocks the GP value – Policy CSP settings only. Proof: `MDMDiagReport.html` → Blocked Group Policies.
 
-Sources: Learn – Policy CSP ControlPolicyConflict · community: Microsoft Community Hub – Windows Autopilot with co-management
+Sources: Learn – [Policy CSP ControlPolicyConflict](https://learn.microsoft.com/windows/client-management/mdm/policy-csp-controlpolicyconflict) · community: Microsoft Community Hub – Windows Autopilot with co-management
 
 ## 10. Support, retire and community tools
 
@@ -77,7 +77,7 @@ Sources: Learn – Policy CSP ControlPolicyConflict · community: Microsoft Comm
 - **Use, don't build, a viewer:** Intune Debug Toolkit v3 (community, MSEndpointMgr) – IME diagnostics, Win32 inspector, remediations reader, RSOP, SyncML Viewer, log reader, CMTrace. OneTrace comes with the ConfigMgr Support Center (`SupportCenterInstaller.msi ADDLOCAL=OneTraceApplication`).
 - **AI for log analysis:** remove tenant IDs, user and device names first, use the company-approved tool, check every answer against the log.
 
-Sources: Learn – Remove apps and configuration from devices · Connect to remote Microsoft Entra joined device · Support Center OneTrace · community: MSEndpointMgr – Intune Debug Toolkit
+Sources: Learn – [Remove apps and configuration from devices](https://learn.microsoft.com/intune/device-management/actions/remove-apps-config) · [Connect to remote Microsoft Entra joined device](https://learn.microsoft.com/windows/client-management/client-tools/connect-to-remote-aadj-pc) · [Support Center OneTrace](https://learn.microsoft.com/intune/configmgr/core/support/support-center-onetrace) · community: MSEndpointMgr – Intune Debug Toolkit
 
 ## 11. Troubleshooting at scale with scripts and Graph
 
@@ -87,4 +87,4 @@ Sources: Learn – Remove apps and configuration from devices · Connect to remo
 - **Device triage page** (help desk, Graph, no access to the device): compliance with failing settings, configuration status, app install state, remediations, remote actions – and an HTML report for the ticket.
 - **Graph for ticket questions:** three IDs and leftover Entra objects; `retrieveDeviceAppInstallationStatusReport` for install state and `HexErrorCode` per device; `deviceRunStates` for the last remediation run (per device it can lag more than an hour behind the overview); `troubleshootingEvents` for enrollment failures; `deviceActionResults` for remote actions (a sync only moves `lastSyncDateTime`); `auditEvents` for what changed.
 
-Sources: Learn – Remediations · Intune reports available using Graph · enrollmentTroubleshootingEvent · deviceHealthScriptDeviceState · Collect MDM logs · Diagnose MDM enrollment
+Sources: Learn – [Remediations](https://learn.microsoft.com/intune/device-management/tools/deploy-remediations) · [Intune reports available using Graph](https://learn.microsoft.com/intune/device-management/reports/export-graph-apis) · [enrollmentTroubleshootingEvent](https://learn.microsoft.com/graph/api/resources/intune-troubleshooting-enrollmenttroubleshootingevent?view=graph-rest-1.0) · [deviceHealthScriptDeviceState](https://learn.microsoft.com/graph/api/intune-devices-devicehealthscriptdevicestate-list?view=graph-rest-beta) · [Collect MDM logs](https://learn.microsoft.com/windows/client-management/mdm-collect-logs) · [Diagnose MDM enrollment](https://learn.microsoft.com/windows/client-management/mdm-diagnose-enrollment)

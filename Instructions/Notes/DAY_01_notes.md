@@ -54,7 +54,7 @@ title: 'Day 1 notes – Method, enroll, configure, apps'
 - **Log Analytics:** Reports → Diagnostics settings streams AuditLogs, OperationalLogs, DeviceComplianceOrg and IntuneDevices. KQL examples: noncompliant devices since when; who changed what (`IntuneAuditLogs`).
 - **Case study (field case, anonymized):** remediations on Cloud PCs ran only in the morning. The IME logs showed an agent shutdown by the system – the Cloud PCs were powered off outside active hours. The logs, not the documentation, told what happened.
 
-Sources: Learn – Use the troubleshooting pane · Tenant status · Get support · Send Intune log data to Azure Storage, Event Hubs or Log Analytics
+Sources: Learn – [Use the troubleshooting pane](https://learn.microsoft.com/intune/fundamentals/it-pro-support/help-desk-operators) · [Tenant status](https://learn.microsoft.com/intune/governance/tenant-status) · [Get support](https://learn.microsoft.com/intune/fundamentals/it-pro-support/get-support-admin-center) · [Send Intune log data to Azure Storage, Event Hubs or Log Analytics](https://learn.microsoft.com/intune/governance/integrate-azure-monitor)
 
 ## 2. Reading Intune log files
 
@@ -80,7 +80,7 @@ Sources: Learn – Use the troubleshooting pane · Tenant status · Get support 
 
 Lab 2.1 built the known-good baseline of CL3.
 
-Sources: Learn – Diagnose MDM failures in Windows · Collect diagnostics from a Windows device · Intune management extension
+Sources: Learn – [Diagnose MDM failures in Windows](https://learn.microsoft.com/windows/client-management/mdm-collect-logs) · [Collect diagnostics from a Windows device](https://learn.microsoft.com/intune/device-management/actions/collect-diagnostics) · [Intune management extension](https://learn.microsoft.com/intune/device-management/tools/management-extension-windows)
 
 ## 3. Registration, enrollment and RBAC
 
@@ -113,7 +113,7 @@ Sources: Learn – Diagnose MDM failures in Windows · Collect diagnostics from 
 - **Trap 3:** two role assignments in the same permission category merge. **Scoped permissions** (Tenant administration → Roles → Settings, preview, one-time, cannot be undone) fixes trap 3, not trap 2.
 - Protect: real target groups, a scope tag on every policy and template, check the audit log before assigning a prepared policy.
 
-Field experience (trainer), tested in the training tenant. Sources: Learn – Diagnose MDM enrollment · Troubleshoot Windows enrollment errors · Role-based access control · Scope tags
+Field experience (trainer), tested in the training tenant. Sources: Learn – [Diagnose MDM enrollment](https://learn.microsoft.com/windows/client-management/mdm-diagnose-enrollment) · [Troubleshoot Windows enrollment errors](https://learn.microsoft.com/troubleshoot/mem/intune/device-enrollment/troubleshoot-windows-enrollment-errors) · [Role-based access control](https://learn.microsoft.com/intune/fundamentals/role-based-access-control/overview) · [Scope tags](https://learn.microsoft.com/intune/fundamentals/role-based-access-control/scope-tags)
 
 ## 4. Policy processing and conflicts
 
@@ -129,7 +129,7 @@ Field experience (trainer), tested in the training tenant. Sources: Learn – Di
 
 Lab 4.1 traced one user and one device setting through SyncML Viewer into the registry.
 
-Sources: Learn – Troubleshoot device profiles · Assign device profiles · Filter device properties · Device scope vs user scope settings · DMClient CSP · community: Rudy Ooms (Patch My PC)
+Sources: Learn – [Troubleshoot device profiles](https://learn.microsoft.com/troubleshoot/mem/intune/device-configuration/troubleshoot-policies-in-microsoft-intune) · [Assign device profiles](https://learn.microsoft.com/intune/device-configuration/assign-device-profile) · [Filter device properties](https://learn.microsoft.com/intune/fundamentals/filters/ref-device-properties) · [Device scope vs user scope settings](https://learn.microsoft.com/intune/device-configuration/settings-catalog/#device-scope-vs-user-scope-settings) · [DMClient CSP](https://learn.microsoft.com/windows/client-management/mdm/dmclient-csp) · community: Rudy Ooms (Patch My PC)
 
 ## 5. App deployment and the Intune Management Extension
 
@@ -160,4 +160,4 @@ All in `C:\ProgramData\Microsoft\IntuneManagementExtension\Logs`. More history: 
 - App protection and app configuration: APP targets **user groups**; app configuration for managed apps uses the MAM channel (user groups), for managed devices the OS MDM channel (user or device groups). Configure each setting in one channel only.
 - Apple accounts on iPhone/iPad: the sign-in decides App Store access and Activation Lock risk – Managed Apple Accounts browse only, apps come as VPP device licenses.
 
-Sources: Learn – Intune management extension · Troubleshoot Win32 app issues · Intune app installation error reference · community: MSEndpointMgr – Win32 app state messages demystified
+Sources: Learn – [Intune management extension](https://learn.microsoft.com/intune/device-management/tools/management-extension-windows) · [Troubleshoot Win32 app issues](https://learn.microsoft.com/intune/app-management/deployment/troubleshoot-win32) · [Intune app installation error reference](https://learn.microsoft.com/troubleshoot/mem/intune/app-management/app-install-error-codes) · community: [MSEndpointMgr – Win32 app state messages demystified](https://msendpointmgr.com/2023/08/28/win32-app-state-messages-demystified/)
