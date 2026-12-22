@@ -134,6 +134,7 @@ async function draw() {
 }
 for (const id of ['fresh', 'older']) $(id).querySelector('button').addEventListener('click', () => send('dismiss', shown[id].map((f) => f.id)));
 $('filter').addEventListener('input', draw);
+send('wake');
 $('signin').addEventListener('click', () => send('signIn'));
 $('demo').addEventListener('click', () => send('demo', true));
 $('endDemo').addEventListener('click', () => send('demo', false));

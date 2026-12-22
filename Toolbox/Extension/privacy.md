@@ -9,7 +9,7 @@ This policy applies to the Microsoft Edge extension "Tenant Monitor for Microsof
 
 ## What the extension reads
 
-After you sign in, the extension reads Microsoft Graph with your account and with the read permissions that you or your admin granted. Depending on your rules, this includes names of users and devices, group members, policies, apps, assignments, audit log entries, connector and token status, waiting requests, app installation results, results and output of scripts and remediations, Autopilot deployments, Defender status and malware names. For Windows LAPS it reads only the dates, for BitLocker only the IDs of keys and devices. It has no permission to read local administrator passwords or recovery keys. It never writes to your tenant. It does not read the content of web pages, browsing history or passwords. A small script in the Intune admin center only notices your first click, to open the side panel if you turned that on.
+After you sign in, the extension reads Microsoft Graph with your account and with the read permissions that you or your admin granted. Depending on your rules, this includes names of users and devices, group members, policies, apps, assignments, audit log entries, connector and token status, waiting requests, app installation results, results and output of scripts and remediations, Autopilot deployments, Defender status and malware names. For Windows LAPS it reads only the dates, for BitLocker only the IDs of keys and devices. It has no permission to read local administrator passwords or recovery keys. It never writes to your tenant. It does not read the content of web pages, browsing history or passwords. A small script in the Intune admin center only tells the extension that the page was opened, so that it can sign in with the existing session of the browser, and notices your first click, to open the side panel if you turned that on. It does not read tokens of the admin center.
 
 ## Where the data goes
 
@@ -19,13 +19,13 @@ After you sign in, the extension reads Microsoft Graph with your account and wit
 
 ## What is stored
 
-- In the browser profile on your computer: tenant ID, client ID, your rules, the findings, and names and primary users of devices, so that a finding can name a device that was wiped. Findings can contain error texts and the last output line of a script.
-- In memory only, until the browser closes: the sign-in tokens and the name of the signed-in account.
+- In the browser profile on your computer: tenant ID, client ID, your rules, the findings, the name of the last account you signed in with, and names and primary users of devices, so that a finding can name a device that was wiped. Findings can contain error texts and the last output line of a script.
+- In memory only, until the browser closes: the sign-in tokens.
 - A CSV file, only if you export the findings. It contains names of users and devices.
 
 ## Your control
 
-- **Sign out** in the settings removes the tokens and stops the checks.
+- **Sign out** in the settings removes the tokens and the account name and stops the checks.
 - **Clear findings and check again** in the settings deletes the stored findings and reads them again. Device names stay, because Graph no longer returns them after a wipe.
 - Removing the extension deletes everything it stored.
 - Deleting the app registration in Microsoft Entra ends its access to the tenant.

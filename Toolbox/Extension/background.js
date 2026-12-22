@@ -306,19 +306,24 @@ const COMMANDS = {
   async signIn() {
     const cfg = await settings();
     if (!cfg.tenantId || !cfg.clientId) throw new Error('Enter tenant ID and client ID in the settings first.');
-    await signIn(cfg, true);
+    await signIn(cfg);
     chrome.notifications.clear('signin');
     await setAlarm();
     await poll();
   },
-  async signOut() { await chrome.storage.session.remove('token'); await store({ paused: true }); await local.set({ status: {} }); await badge(); },
+  async signOut() { await chrome.storage.session.remove('token'); await local.remove('account'); await local.set({ pickAccount: true }); await store({ paused: true }); await local.set({ status: {} }); await badge(); },
+  // The panel or the admin center was opened: try the session of the browser again instead of waiting for the next check
+  async wake() {
+    const cfg = await settings(), { token } = await chrome.storage.session.get('token');
+    if (!cfg.demo && !token && !(await local.get('pickAccount')).pickAccount) await poll();
+  },
   async pause(on) { await store({ paused: !!on }); if (!on) await poll(); },
   async notify(value) { if (!Object.hasOwn(NOTIFY, value)) throw new Error('Unknown value.'); await store({ notify: value }); if (value === 'off') await clearNotes(); },
   async autoOpen(on) { await store({ autoOpen: !!on }); },
   async info() { const { config, ...s } = await settings(); return { ...s, config }; },
   async connect(v) {
     const old = await settings();
-    if (old.demo || (old.tenantId && old.tenantId !== v.tenantId)) { await COMMANDS.reset(); await local.remove('memory'); }
+    if (old.demo || (old.tenantId && old.tenantId !== v.tenantId)) { await COMMANDS.reset(); await local.remove(['memory', 'account']); }
     await chrome.storage.session.remove('token');
     await store({ tenantId: v.tenantId, clientId: v.clientId, paused: false, demo: false });
     await COMMANDS.signIn();
@@ -356,6 +361,7 @@ const COMMANDS = {
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
   // From open.js in the portal. No await before open(): the browser accepts it only directly after the click.
   if (m && m.cmd === 'openPanel' && sender.tab) { chrome.sidePanel.open({ windowId: sender.tab.windowId }).catch(() => {}); return false; }
+  if (m && m.cmd === 'portal' && sender.tab) { COMMANDS.wake(); return false; }
   const fromExtension = (sender.url || '').startsWith(chrome.runtime.getURL(''));
   if (!m || !Object.hasOwn(COMMANDS, m.cmd) || !fromExtension) return false;
   COMMANDS[m.cmd](m.arg).then((data) => reply({ ok: true, data }), (e) => reply({ ok: false, error: e.message }));

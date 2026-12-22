@@ -30,8 +30,8 @@ Windows notifications
 Off by default. The settings of the extension have a switch: off, important only, important and normal.
 
 Limits
-- The browser must be running. After a restart or after 24 hours the extension signs in silently if it can;
-  otherwise the icon shows "!".
+- The browser must be running. The extension uses the Microsoft session of the browser and signs in without a window,
+  also after a restart. If there is no session, the icon shows "!" until you open the Intune admin center or sign in.
 - The Intune audit log can lag by a few minutes. Assignments are checked every 5 minutes,
   failures, connectors and tokens every hour. "Check now" reads everything.
 - Intune reports can be hours behind the device. Most of them are Graph beta and can change.
