@@ -1,3 +1,4 @@
+import { TABS, tabOf } from './engine.js';
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text) n.textContent = text; return n; };
 const send = async (cmd, arg) => {
@@ -9,14 +10,16 @@ const clock = (t) => {
   const d = new Date(t);
   return d.toDateString() === new Date().toDateString() ? d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) : d.toLocaleDateString([], { day: 'numeric', month: 'short' });
 };
-const TITLES = { high: 'Important', normal: 'Normal', quiet: 'List only', done: 'Dismissed or fixed' };
+const TITLES = { fresh: 'New in the last 24 hours', older: 'Open for longer', quiet: 'List only', done: 'Dismissed or fixed' };
 const MAX = 100;   // rows per section, the CSV export has all
-let shown = {}, person = '', known = null;
+const DAY = 864e5, RANK = { high: 0, normal: 1 };
+const unfolded = new Set();   // findings whose device list is open; the list is drawn again after every check
+let shown = {}, person = '', tab = '', known = null;
 
 // Line icons, 20 x 20
 const ICONS = {
   devices: 'M3 4h14v9H3zM7 16.5h6M10 13v3.5', policies: 'M5 2.5h7l3.5 3.5v11.5H5zM12 2.5V6h3.5M7.5 10h5M7.5 13.5h5', apps: 'M3 3h5.5v5.5H3zM11.5 3H17v5.5h-5.5zM3 11.5h5.5V17H3zM11.5 11.5H17V17h-5.5z',
-  scripts: 'M3 4h14v12H3zM6 8l2.5 2L6 12M10.5 12.5H14', tenant: 'M10 2.5l6.5 2.5v4.5c0 4-2.7 6.7-6.5 8-3.8-1.3-6.5-4-6.5-8V5z', group: 'M7.5 9.5a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2 16.5c0-3 2.3-4.5 5.5-4.5s5.5 1.5 5.5 4.5M13.5 4a2.8 2.8 0 0 1 0 5.3M15 12.3c1.9.6 3 2 3 4.2',
+  security: 'M10 2.5l6.5 2.5v4.5c0 4-2.7 6.7-6.5 8-3.8-1.3-6.5-4-6.5-8V5z', scripts: 'M3 4h14v12H3zM6 8l2.5 2L6 12M10.5 12.5H14', tenant: 'M10 2.5l6.5 2.5v4.5c0 4-2.7 6.7-6.5 8-3.8-1.3-6.5-4-6.5-8V5z', group: 'M7.5 9.5a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2 16.5c0-3 2.3-4.5 5.5-4.5s5.5 1.5 5.5 4.5M13.5 4a2.8 2.8 0 0 1 0 5.3M15 12.3c1.9.6 3 2 3 4.2',
   assignment: 'M10 17a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM10 13a3 3 0 1 0 0-6 3 3 0 0 0 0 6z', connector: 'M7 3v4M13 3v4M5 7h10v3a5 5 0 0 1-10 0zM10 15v3', request: 'M5 3h10M5 17h10M6 3c0 4 8 5.5 8 14M14 3c0 4-8 5.5-8 14',
   check: 'M4 10.5l4 4 8-9', close: 'M5 5l10 10M15 5L5 15', refresh: 'M16.5 10a6.5 6.5 0 1 1-2-4.7M16.5 3v3.5H13', pause: 'M7 4v12M13 4v12', play: 'M6 4l10 6-10 6z',
   settings: 'M3 6h7M14 6h3M12 4v4M3 14h3M10 14h7M8 12v4'
@@ -28,12 +31,31 @@ const icon = (name) => {
 };
 const kindOf = (f) => (ICONS[f.area] ? f.area : { device: 'devices', group: 'group', assignment: 'assignment', connector: 'connector', request: 'request' }[f.source] || 'policies');
 
+// Up to three names, the rest after a click
+function deviceList(f) {
+  const box = el('details', 'devs'), names = f.devices.slice(0, 3).map((d) => d.name).join(', '), more = Math.max(f.count || 0, f.devices.length) - 3;
+  box.append(el('summary', '', names + (more > 0 ? ` and ${more} more` : '')), el('ul'));
+  box.lastChild.append(...f.devices.map((d) => {
+    const li = el('li');
+    if (isOwnLink(d.link)) { const a = el('a', '', d.name); a.href = d.link; a.target = '_blank'; a.rel = 'noopener'; li.append(a); } else li.append(d.name);
+    const info = [d.user, d.detail !== f.text && d.detail].filter(Boolean).join(', ');
+    if (info) li.append(el('span', '', ' ' + info));
+    return li;
+  }));
+  if ((f.count || 0) > f.devices.length) box.lastChild.append(el('li', 'muted', `${f.count - f.devices.length} more in the admin center`));
+  box.open = unfolded.has(f.id);
+  box.addEventListener('toggle', () => (box.open ? unfolded.add(f.id) : unfolded.delete(f.id)));
+  return box;
+}
+const isOwnLink = (u) => /^https:\/\/(intune|entra)\.microsoft\.com\//.test(u || '');
+
 function row(f) {
-  const li = el('li', known && !known.has(f.id) ? 'new' : ''), kind = el('div', 'kind'), box = el('div'), title = el('div', 't'), side = el('div', 'side'), time = el('time', '', clock(f.time));
+  const li = el('li', [f.level === 'high' && f.state === 'open' && 'high', known && !known.has(f.id) && 'new'].filter(Boolean).join(' ')), kind = el('div', 'kind'), box = el('div'), title = el('div', 't'), side = el('div', 'side'), time = el('time', '', clock(f.time));
   kind.append(icon(kindOf(f)));
   time.title = new Date(f.time).toLocaleString();
-  if (/^https:\/\/(intune|entra)\.microsoft\.com\//.test(f.link || '')) { const a = el('a', '', f.title); a.href = f.link; a.target = '_blank'; a.rel = 'noopener'; title.append(a); } else title.textContent = f.title;
-  box.append(title, el('div', 'd', f.text + (f.state === 'resolved' ? ` Fixed ${clock(f.resolvedAt)}.` : '')));
+  if (isOwnLink(f.link)) { const a = el('a', '', f.title); a.href = f.link; a.target = '_blank'; a.rel = 'noopener'; title.append(a); } else title.textContent = f.title;
+  box.append(title, el('div', 'd', f.text + (f.was ? ` Before: ${f.was}.` : '') + (f.state === 'resolved' ? ` Fixed ${clock(f.resolvedAt)}.` : '')));
+  if (f.devices && f.devices.length) box.append(deviceList(f));
   side.append(time);
   if (f.state === 'open') { const b = el('button'); b.append(icon('close')); b.title = 'Dismiss'; b.setAttribute('aria-label', 'Dismiss: ' + f.title); b.addEventListener('click', () => send('dismiss', [f.id])); side.append(b); }
   li.append(kind, box, side);
@@ -52,6 +74,17 @@ function drawPeople(open) {
     b.append(el('b', '', String(c.all)));
     b.setAttribute('aria-pressed', String(who === person));
     b.addEventListener('click', () => { person = who === person ? '' : who; draw(); });
+    return b;
+  }));
+}
+
+// All areas stay visible, so an area without a number is a good sign and not a missing check
+function drawTabs(open) {
+  $('tabs').replaceChildren(...[['', 'All'], ...Object.entries(TABS)].map(([id, label]) => {
+    const items = open.filter((f) => !id || tabOf(f) === id), b = el('button', items.some((f) => f.level === 'high') ? 'hot' : '', label);
+    if (items.length) b.append(el('b', '', String(items.length)));
+    b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(id === tab));
+    b.addEventListener('click', () => { tab = id; draw(); });
     return b;
   }));
 }
@@ -79,21 +112,27 @@ async function draw() {
 
   const words = $('filter').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const visible = findings.filter((f) => f.state !== 'known');
-  drawPeople(visible.filter((f) => f.state === 'open' && f.level !== 'quiet'));
-  const hits = visible.filter((f) => (!person || f.who === person) && words.every((w) => `${f.title} ${f.text}`.toLowerCase().includes(w)));
+  const open = visible.filter((f) => f.state === 'open' && f.level !== 'quiet');
+  drawPeople(open);
+  drawTabs(open);
+  $('tabs').hidden = !ready && !s.demo;
+  const hits = visible.filter((f) => (!person || f.who === person) && (!tab || tabOf(f) === tab) && words.every((w) => `${f.title} ${f.text} ${(f.devices || []).map((d) => `${d.name} ${d.user} ${d.detail}`).join(' ')}`.toLowerCase().includes(w)));
   $('filter').hidden = !visible.length;
   shown = { done: hits.filter((f) => f.state !== 'open') };
-  for (const level of ['high', 'normal', 'quiet']) shown[level] = hits.filter((f) => f.state === 'open' && f.level === level);
+  const listed = hits.filter((f) => f.state === 'open' && f.level !== 'quiet').sort((a, b) => RANK[a.level] - RANK[b.level] || b.time.localeCompare(a.time));
+  shown.fresh = listed.filter((f) => Date.now() - Date.parse(f.time) < DAY);
+  shown.older = listed.filter((f) => !shown.fresh.includes(f));
+  shown.quiet = hits.filter((f) => f.state === 'open' && f.level === 'quiet');
   for (const [id, items] of Object.entries(shown)) {
     $(id).hidden = !items.length;
     $(id).querySelector('h2, summary').textContent = `${TITLES[id]} (${items.length})`;
     $(id).querySelector('ul').replaceChildren(...items.slice(0, MAX).map(row));
   }
-  $('none').hidden = shown.high.length + shown.normal.length > 0 || (!ready && !s.demo);
-  $('none').querySelector('p').textContent = words.length ? 'No open finding matches the filter' : 'No open findings';
+  $('none').hidden = listed.length > 0 || (!ready && !s.demo);
+  $('none').querySelector('p').textContent = words.length ? 'No open finding matches the filter' : tab ? `No open findings in ${TABS[tab]}` : 'No open findings';
   known = new Set(findings.map((f) => f.id));
 }
-for (const id of ['high', 'normal']) $(id).querySelector('button').addEventListener('click', () => send('dismiss', shown[id].map((f) => f.id)));
+for (const id of ['fresh', 'older']) $(id).querySelector('button').addEventListener('click', () => send('dismiss', shown[id].map((f) => f.id)));
 $('filter').addEventListener('input', draw);
 $('signin').addEventListener('click', () => send('signIn'));
 $('demo').addEventListener('click', () => send('demo', true));

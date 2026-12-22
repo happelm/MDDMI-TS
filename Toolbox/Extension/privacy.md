@@ -9,7 +9,7 @@ This policy applies to the Microsoft Edge extension "Tenant Monitor for Microsof
 
 ## What the extension reads
 
-After you sign in, the extension reads Microsoft Graph with your account and with the read permissions that you or your admin granted. Depending on your rules, this includes names of users and devices, group members, policies, apps, assignments, audit log entries, connector and token status, and waiting requests. It never writes to your tenant. It does not read the content of web pages, browsing history or passwords. A small script in the Intune admin center only notices your first click, to open the side panel if you turned that on.
+After you sign in, the extension reads Microsoft Graph with your account and with the read permissions that you or your admin granted. Depending on your rules, this includes names of users and devices, group members, policies, apps, assignments, audit log entries, connector and token status, waiting requests, app installation results, results and output of scripts and remediations, Autopilot deployments, Defender status and malware names. For Windows LAPS it reads only the dates, for BitLocker only the IDs of keys and devices. It has no permission to read local administrator passwords or recovery keys. It never writes to your tenant. It does not read the content of web pages, browsing history or passwords. A small script in the Intune admin center only notices your first click, to open the side panel if you turned that on.
 
 ## Where the data goes
 
@@ -19,7 +19,7 @@ After you sign in, the extension reads Microsoft Graph with your account and wit
 
 ## What is stored
 
-- In the browser profile on your computer: tenant ID, client ID, your rules, the findings, and names and primary users of devices, so that a finding can name a device that was wiped.
+- In the browser profile on your computer: tenant ID, client ID, your rules, the findings, and names and primary users of devices, so that a finding can name a device that was wiped. Findings can contain error texts and the last output line of a script.
 - In memory only, until the browser closes: the sign-in tokens and the name of the signed-in account.
 - A CSV file, only if you export the findings. It contains names of users and devices.
 

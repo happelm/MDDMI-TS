@@ -1,9 +1,10 @@
-import { checkAudit, checkGroups, checkAssignments, checkDevices, checkConnectors, checkRequests, connectorRows, mergeFindings, CONNECTORS, NOTIFY, STATES, groupPattern, problems, scopesFor, shortUser } from './engine.js';
+import { checkAudit, checkGroups, checkAssignments, checkDevices, checkConnectors, checkRequests, checkFailures, connectorRows, table, CHECKS, mergeFindings, CONNECTORS, NOTIFY, STATES, groupPattern, problems, scopesFor, shortUser } from './engine.js';
 import { getToken, signIn, SignInNeeded } from './auth.js';
 import { demoGraph } from './demo.js';
 
 const ASSIGNMENT_EVERY_MS = 5 * 60 * 1000;
 const CONNECTORS_EVERY_MS = 60 * 60 * 1000;
+const FAILURES_EVERY_MS = 60 * 60 * 1000;
 const MAX_GROUPS = 200;
 const local = chrome.storage.local;
 let running = false;
@@ -99,6 +100,64 @@ const REQUEST_PATHS = {
   health: "admin/serviceAnnouncement/issues?$filter=service eq 'Microsoft Intune' and isResolved eq false"
 };
 
+// Reports are POST requests, but they only read. Pages of 50 like in the admin center.
+const ask = (filter, orderBy, skip) => ({ top: 50, skip, select: [], filter: filter || '', orderBy: orderBy || [] });
+async function report(cfg, name, orderBy, more = () => true) {
+  const rows = [];
+  for (let page = 0; page < 40; page++) {
+    const part = table(await graph(cfg, 'deviceManagement/reports/' + name, { method: 'POST', body: JSON.stringify(ask('', orderBy, page * 50)) }));
+    rows.push(...part);
+    if (part.length < 50 || !more(part[49])) break;
+  }
+  return rows;
+}
+// Several requests in one call. Every request is a GET or a report.
+async function batch(cfg, requests) {
+  const out = [];
+  for (let i = 0; i < requests.length; i += 20) {
+    const part = requests.slice(i, i + 20);
+    const j = await graph(cfg, '$batch', { method: 'POST', body: JSON.stringify({ requests: part.map((r, n) => ({ id: String(n), ...r })) }) });
+    for (const a of j.responses) {
+      if (a.status !== 200) {
+        const e = new Error(`Graph ${a.status} for ${part[Number(a.id)].url.split('?')[0].slice(1)}`);
+        if (a.status === 429) e.retryAfter = Number((a.headers || {})['Retry-After']) || 60;
+        throw e;
+      }
+      out[i + Number(a.id)] = a.body;
+    }
+  }
+  return out;
+}
+const DETAILS = 100;   // affected devices are read for this many apps or policies, most devices first
+async function withDevices(cfg, rows, name, column) {
+  const bodies = await batch(cfg, rows.slice(0, DETAILS).map((r) => ({ method: 'POST', url: '/deviceManagement/reports/' + name, headers: { 'Content-Type': 'application/json' }, body: ask(`(${column} eq '${r[column]}')`, [], 0) })));
+  return rows.map((row, i) => ({ row, rows: bodies[i] ? table(bodies[i]) : [] }));
+}
+async function withRuns(cfg, rows, type) {
+  const bodies = await batch(cfg, rows.map((r) => ({ method: 'GET', url: `/deviceManagement/${type}/${r.id}/deviceRunStates?$expand=managedDevice($select=id,deviceName,userPrincipalName)` })));
+  return Promise.all(rows.map(async (row, i) => ({ row, rows: [...bodies[i].value, ...(bodies[i]['@odata.nextLink'] ? await graphAll(cfg, bodies[i]['@odata.nextLink']) : [])] })));
+}
+const UPDATE_REPORTS = { 'Feature update policy': 'getWindowsUpdateAlertSummaryReport', 'Expedited update policy': 'getWindowsQualityUpdateAlertSummaryReport', 'Driver update policy': 'getWindowsDriverUpdateAlertSummaryReport' };
+const most = (column) => (a, b) => b[column] - a[column];
+const configuration = async (cfg, column) => withDevices(cfg, (await report(cfg, 'getConfigurationPolicyNonComplianceSummaryReport')).filter((r) => r[column] > 0).sort(most(column)), 'getConfigurationPolicyNonComplianceReport', 'PolicyId');
+const FAILURE_SOURCES = {
+  apps: async (cfg) => withDevices(cfg, (await report(cfg, 'getFailedMobileAppsReport', ['FailedDeviceCount desc'], (last) => last.FailedDeviceCount > 0)).filter((r) => r.FailedDeviceCount > 0), 'retrieveDeviceAppInstallationStatusReport', 'ApplicationId'),
+  policies: (cfg) => configuration(cfg, 'NumberOfNonCompliantOrErrorDevices'),
+  conflicts: (cfg) => configuration(cfg, 'NumberOfConflictDevices'),
+  compliance: async (cfg) => withDevices(cfg, (await report(cfg, 'getCompliancePolicyNonComplianceSummaryReport')).sort(most('NumberOfNonCompliantOrErrorDevices')), 'getCompliancePolicyNonComplianceReport', 'PolicyId'),
+  autopilot: (cfg) => graphAll(cfg, "deviceManagement/autopilotEvents?$filter=deploymentState eq 'failure'"),
+  remediations: async (cfg) => withRuns(cfg, (await graphAll(cfg, 'deviceManagement/deviceHealthScripts?$expand=runSummary&$select=id,displayName,runSummary')).filter(({ runSummary: s }) => s && (s.issueReoccurredDeviceCount || s.remediationScriptErrorDeviceCount || s.detectionScriptErrorDeviceCount)), 'deviceHealthScripts'),
+  scripts: async (cfg) => withRuns(cfg, await graphAll(cfg, 'deviceManagement/deviceManagementScripts?$select=id,displayName'), 'deviceManagementScripts'),
+  updates: async (cfg) => { const out = []; for (const [kind, name] of Object.entries(UPDATE_REPORTS)) out.push(...(await report(cfg, name)).map((r) => ({ ...r, kind }))); return out; },
+  actions: async (cfg) => { const out = []; for (const s of ['pending', 'active', 'failed']) out.push(...await graphAll(cfg, `deviceManagement/remoteActionAudits?$filter=actionState eq '${s}'`)); return out; },
+  stale: async () => [],   // the device list is enough
+  defender: (cfg) => report(cfg, 'getUnhealthyDefenderAgentsReport'),
+  malware: (cfg) => report(cfg, 'getActiveMalwareReport'),
+  laps: (cfg) => graphAll(cfg, 'directory/deviceLocalCredentials?$select=id,refreshDateTime'),   // no passwords
+  bitlocker: (cfg) => graphAll(cfg, 'informationProtection/bitlocker/recoveryKeys')   // IDs only, no keys
+};
+const NEED_DEVICES = ['actions', 'stale', 'defender', 'malware', 'laps', 'bitlocker'];
+
 // Who added the device? Needs the Entra audit log, which can lag behind. Without an answer the finding stays as it is.
 async function addAuthors(cfg, list) {
   const wanted = new Set(cfg.config.rules.filter((r) => r.type === 'group' && r.author).map((r) => r.id));
@@ -131,9 +190,10 @@ async function showFresh(cfg, all) {
   } else fresh.forEach((f) => note(f.id, f.title, f.text, f.level === 'high'));
 }
 
+// The number shows what came in the last 24 hours. Older findings stay in the panel, without a permanent number on the icon.
 async function badge() {
   const { findings = [], status = {} } = await local.get(['findings', 'status']);
-  const open = findings.filter((f) => f.state === 'open' && f.level !== 'quiet');
+  const open = findings.filter((f) => f.state === 'open' && f.level !== 'quiet' && Date.now() - Date.parse(f.time) < 864e5);
   const problem = status.error || status.signIn;
   await chrome.action.setBadgeText({ text: problem ? '!' : open.length ? String(open.length) : '' });
   await chrome.action.setBadgeBackgroundColor({ color: problem ? '#8a6100' : open.some((f) => f.level === 'high') ? '#b10e1c' : '#0f6cbd' });
@@ -144,7 +204,7 @@ async function poll(force) {
   if (running) return;
   const cfg = await settings();
   if (cfg.paused || (!cfg.demo && (!cfg.tenantId || !cfg.clientId))) return;
-  const saved = await local.get(['memory', 'findings', 'processed', 'since', 'status', 'lastAssign', 'lastConnect', 'waitUntil', 'baselined']);
+  const saved = await local.get(['memory', 'findings', 'processed', 'since', 'status', 'lastAssign', 'lastConnect', 'lastFailure', 'waitUntil', 'baselined']);
   if (saved.waitUntil && saved.waitUntil > Date.now()) return;
   running = true;
   const { config } = cfg, now = new Date().toISOString();
@@ -152,8 +212,8 @@ async function poll(force) {
   const memory = { names: {}, creators: {}, devices: {}, ...(saved.memory || {}) };
   const status = { lastTry: now, lastOk: (saved.status || {}).lastOk || '' };
   let { findings = [], processed = [], baselined = [], since } = saved;
-  if (cfg.demo) baselined = config.rules.map((r) => r.id);   // the demo also shows what "Only new findings" would skip
-  let lastAssign = saved.lastAssign || 0, lastConnect = saved.lastConnect || 0, waitUntil = 0, devices = null;
+  if (cfg.demo) baselined = config.rules.filter((r) => r.onlyNew).map((r) => r.id);   // the demo also shows what "Only new findings" would skip
+  let lastAssign = saved.lastAssign || 0, lastConnect = saved.lastConnect || 0, lastFailure = saved.lastFailure || 0, waitUntil = 0, devices = null;
   // Sources without an active rule count as checked: their old findings disappear.
   const found = [], errors = [], checked = STATES.filter((t) => !rules(t).length);
   try {
@@ -194,6 +254,13 @@ async function poll(force) {
       found.push(...checkConnectors(rows, config, Date.now()));
       if (errors.length === before) { checked.push('connector'); lastConnect = Date.now(); }
     }
+    if (rules('failure').length && (force || Date.now() - lastFailure >= FAILURES_EVERY_MS - 5000)) {
+      const kinds = new Set(rules('failure').flatMap((r) => r.checks)), before = errors.length, data = {};
+      for (const k of kinds) if (devices || !NEED_DEVICES.includes(k)) await step(CHECKS[k].label, async () => { data[k] = await FAILURE_SOURCES[k](cfg); checked.push('failure:' + k); });
+      found.push(...checkFailures(data, devices || [], config, Date.now()));
+      if (errors.length === before && (devices || !NEED_DEVICES.some((k) => kinds.has(k)))) checked.push('failure');
+      if (!waitUntil) lastFailure = Date.now();   // also after an error: a missing permission must not cause a full read every minute
+    }
     if (rules('request').length) {
       const kinds = new Set(rules('request').flatMap((r) => r.requests)), before = errors.length, data = {};
       for (const k of kinds) await step({ approval: 'Approval requests', elevation: 'Elevation requests', health: 'Service health' }[k], async () => { data[k] = await graphAll(cfg, REQUEST_PATHS[k]); checked.push('request:' + k); });
@@ -206,7 +273,7 @@ async function poll(force) {
     await step('Entra audit log', () => addAuthors(cfg, merged.list));
     status.error = errors.join(' ');
     if (!errors.length) status.lastOk = now;
-    await local.set({ findings: merged.list, baselined: merged.baselined, memory, processed, lastAssign, lastConnect, waitUntil, status, ...(since ? { since } : {}) });
+    await local.set({ findings: merged.list, baselined: merged.baselined, memory, processed, lastAssign, lastConnect, lastFailure, waitUntil, status, ...(since ? { since } : {}) });
     await showFresh(cfg, merged.fresh.map((f) => merged.list.find((x) => x.id === f.id) || f));
   } catch (e) {
     if (e instanceof SignInNeeded) {
@@ -260,7 +327,7 @@ const COMMANDS = {
     if (config) { const p = problems(config); if (p.length) throw new Error(p.join(' ')); }
     const before = scopesFor((await settings()).config).join();
     await (config ? local.set({ config }) : local.remove('config'));
-    await local.set({ lastAssign: 0, lastConnect: 0 });
+    await local.set({ lastAssign: 0, lastConnect: 0, lastFailure: 0 });
     // Other rules can need other permissions: the token must be requested again
     if (scopesFor((await settings()).config).join() !== before) await chrome.storage.session.remove('token');
     await setAlarm();
@@ -282,7 +349,7 @@ const COMMANDS = {
   // Device names and owners stay: Graph no longer returns them after a wipe
   async reset() {
     while (running) await new Promise((r) => setTimeout(r, 200));   // a running check would write its result afterwards
-    await local.remove(['findings', 'processed', 'since', 'status', 'lastAssign', 'lastConnect', 'waitUntil', 'baselined']);
+    await local.remove(['findings', 'processed', 'since', 'status', 'lastAssign', 'lastConnect', 'lastFailure', 'waitUntil', 'baselined']);
     await badge();
   }
 };

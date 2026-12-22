@@ -31,8 +31,9 @@ title: 'Intune monitor builder'
 
 <h1>Intune monitor builder</h1>
 
-<p>Builds a browser extension for Edge and Chrome that watches your tenant with your own rules. Every few minutes it reads Microsoft Graph with your account
-and lists the matches in the side panel, next to the Intune admin center. The toolbar icon shows their number. Windows notifications are optional. It only reads.
+<p>Builds a browser extension for Edge and Chrome that shows what goes wrong in your tenant: failed app installations, policy errors and conflicts, failed Autopilot deployments,
+remediations that don't help, expiring tokens. Intune has these in reports that nobody opens. The extension reads Microsoft Graph with your account and lists new and growing problems in the
+side panel, next to the Intune admin center. The toolbar icon shows what came in the last 24 hours. It only reads.
 This page signs in nowhere and sends nothing: everything stays in your browser.</p>
 
 <div class="imb" id="imb">
@@ -40,7 +41,7 @@ This page signs in nowhere and sends nothing: everything stays in your browser.<
 <fieldset>
   <legend>1. Basics</legend>
   <p style="font-weight:600;font-size:14px;margin:4px 0">Start with</p>
-  <div class="actions" style="margin-top:0"><button type="button" data-tpl="admin">Production tenant</button><button type="button" data-tpl="training">Training tenant</button><button type="button" data-tpl="empty">Empty</button>
+  <div class="actions" style="margin-top:0"><button type="button" data-tpl="admin">Failures</button><button type="button" data-tpl="changes">Failures and changes</button><button type="button" data-tpl="empty">Empty</button>
     <button type="button" id="open">Open monitor-rules.json</button><input type="file" id="file" accept=".json,application/json" hidden></div>
   <div class="row">
     <div><label for="name">Name of the extension</label><input type="text" id="name" maxlength="45"></div>
@@ -59,7 +60,7 @@ This page signs in nowhere and sends nothing: everything stays in your browser.<
 <fieldset>
   <legend>2. Rules</legend>
   <div id="rules"></div>
-  <div class="actions"><button type="button" data-add="audit">Add audit log rule</button><button type="button" data-add="assignment">Add assignment rule</button>
+  <div class="actions"><button type="button" data-add="failure">Add failure rule</button><button type="button" data-add="audit">Add audit log rule</button><button type="button" data-add="assignment">Add assignment rule</button>
     <button type="button" data-add="device">Add device rule</button><button type="button" data-add="group">Add group rule</button>
     <button type="button" data-add="connector">Add connector rule</button><button type="button" data-add="request">Add request rule</button></div>
 </fieldset>
@@ -87,7 +88,7 @@ This page signs in nowhere and sends nothing: everything stays in your browser.<
     <li>Enter tenant ID and client ID in the settings of the extension, then <strong>Save and sign in</strong>.</li>
   </ol>
   <p class="hint">Changed rules: load the new <code>monitor-rules.json</code> in the settings of the extension. If the permissions changed too, download the script again and run it with <code>-Update</code> first.
-    Limits: the browser must be running, the Intune audit log can lag by a few minutes, assignments are checked every 5 minutes, connectors every hour.
+    Limits: the browser must be running, the Intune audit log can lag by a few minutes, assignments are checked every 5 minutes, failures and connectors every hour, and Intune reports can be hours behind the device.
     For alerts while no browser runs, use a service such as Azure Monitor.
     Sources: <a href="https://learn.microsoft.com/graph/api/intune-auditing-auditevent-list">List auditEvents</a>,
     <a href="https://learn.microsoft.com/microsoft-edge/extensions/getting-started/extension-sideloading">Sideload an extension in Edge</a>,
@@ -117,21 +118,21 @@ This page signs in nowhere and sends nothing: everything stays in your browser.<
 
 const TEMPLATES = {
   admin: { name: 'Intune Monitor', interval: 5, lookbackHours: 4, prefixes: '', ignoreActors: '', notify: 'off', rules: [
+    { type: 'failure', checks: ['apps', 'policies', 'scripts', 'remediations', 'updates'], days: 14, highFrom: 3, level: 'normal' },
+    { type: 'failure', checks: ['conflicts', 'autopilot', 'defender', 'malware'], days: 7, highFrom: 0, level: 'high' },
+    { type: 'failure', checks: ['compliance', 'actions', 'stale', 'laps', 'bitlocker'], days: 14, highFrom: 0, level: 'normal' },
+    { type: 'connector', connectors: ['apns', 'vpp', 'ade', 'play', 'mtd', 'autopilot'], names: '*', expireDays: 30, syncDays: 3, level: 'high' },
+    { type: 'request', requests: ['approval', 'health'], level: 'normal' }] },
+  changes: { name: 'Intune Monitor', interval: 5, lookbackHours: 4, prefixes: '', ignoreActors: '', notify: 'off', rules: [
+    { type: 'failure', checks: ['apps', 'policies', 'scripts', 'remediations', 'updates'], days: 14, highFrom: 3, level: 'normal' },
+    { type: 'failure', checks: ['conflicts', 'autopilot', 'defender', 'malware'], days: 7, highFrom: 0, level: 'high' },
+    { type: 'failure', checks: ['compliance', 'actions', 'stale', 'laps', 'bitlocker'], days: 14, highFrom: 0, level: 'normal' },
+    { type: 'connector', connectors: ['apns', 'vpp', 'ade', 'play', 'mtd', 'autopilot'], names: '*', expireDays: 30, syncDays: 3, level: 'high' },
+    { type: 'request', requests: ['approval', 'health'], level: 'normal' },
     { type: 'audit', actions: ['wipe', 'retire', 'deleteDevice'], actor: 'any', object: 'any', level: 'high' },
     { type: 'audit', actions: ['deletePolicy', 'deleteApp', 'deleteScript'], actor: 'any', object: 'any', level: 'high' },
     { type: 'audit', actions: ['roles', 'approval'], actor: 'any', object: 'any', level: 'high' },
-    { type: 'audit', actions: ['changePolicy', 'assignment'], actor: 'any', object: 'any', level: 'quiet' },
-    { type: 'assignment', objects: ['policy', 'ring', 'compliance', 'app'], owner: 'any', targets: ['allDevices', 'allUsers'], level: 'normal', onlyNew: true },
-    { type: 'device', condition: 'noncompliant', platforms: ['Windows'], names: '*', level: 'normal', onlyNew: true },
-    { type: 'connector', connectors: ['apns', 'vpp', 'ade', 'play', 'mtd', 'autopilot'], names: '*', expireDays: 30, syncDays: 3, level: 'high' },
-    { type: 'request', requests: ['approval', 'health'], level: 'normal' }] },
-  training: { name: 'Class Monitor', interval: 1, lookbackHours: 4, prefixes: 'etc, student', ignoreActors: '', notify: 'off', rules: [
-    { type: 'audit', actions: ['wipe', 'retire', 'deleteDevice', 'freshStart'], actor: 'numbered', object: 'foreign', level: 'high' },
-    { type: 'audit', actions: ['wipe', 'retire', 'deleteDevice', 'freshStart'], actor: 'numbered', object: 'any', level: 'normal' },
-    { type: 'audit', actions: ['changePolicy', 'deletePolicy', 'changeApp', 'deleteApp', 'changeScript', 'deleteScript', 'assignment'], actor: 'numbered', object: 'foreign', level: 'high' },
-    { type: 'group', groups: 'Student{N}Devices', condition: 'number', author: true, level: 'high' },
-    { type: 'assignment', objects: ['policy', 'ring', 'compliance', 'app'], owner: 'numbered', targets: ['allDevices', 'allUsers', 'foreign'], level: 'high' },
-    { type: 'connector', connectors: ['apns', 'vpp', 'ade', 'play', 'mtd', 'autopilot'], names: '*', expireDays: 30, syncDays: 3, level: 'normal' }] },
+    { type: 'audit', actions: ['changePolicy', 'assignment'], actor: 'any', object: 'any', level: 'quiet' }] },
   empty: { name: 'Intune Monitor', interval: 5, lookbackHours: 4, prefixes: '', ignoreActors: '', notify: 'off', rules: [] }
 };
 for (const t of Object.values(TEMPLATES)) t.rules = t.rules.map((r, i) => ({ id: 'r' + (i + 1), on: true, note: '', ...r }));
@@ -143,6 +144,7 @@ for (const t of Object.values(TEMPLATES)) t.rules = t.rules.map((r, i) => ({ id:
     device: { condition: 'noncompliant', value: '', platforms: ['Windows'], names: '*', onlyNew: true },
     connector: { connectors: ['apns', 'vpp', 'ade'], names: '*', expireDays: 30, syncDays: 3, onlyNew: false },
     request: { requests: ['approval'], onlyNew: false },
+    failure: { checks: ['apps', 'policies', 'conflicts'], days: 14, highFrom: 3, onlyNew: false },
     group: { groups: '', condition: 'named', value: '', author: false, onlyNew: false } };
   const KEY = 'intune-monitor-builder';
   const copy = (o) => JSON.parse(JSON.stringify(o));
@@ -194,9 +196,12 @@ for (const t of Object.values(TEMPLATES)) t.rules = t.rules.map((r, i) => ({ id:
       field('Expires within', input(r, 'expireDays', '30', 'number'), 'days; again 7 days before and after expiry'),
       field('No contact for', input(r, 'syncDays', '3', 'number'), 'days, 0 = off'),
       r.connectors.includes('appCreds') && field('App names', input(r, 'names', '*')))],
+    failure: (r) => [picks('Report when', r, 'checks', E.CHECKS, true), row(
+      r.checks.some((c) => c === 'stale' || c === 'autopilot') && field('Days', input(r, 'days', '14', 'number'), 'without contact, and look back for Autopilot'),
+      r.level !== 'high' && field('Important from', input(r, 'highFrom', '3', 'number'), 'devices, 0 = never'))],
     request: (r) => [picks('Report when', r, 'requests', E.REQUESTS)]
   };
-  const KIND = { audit: 'Audit log', assignment: 'Assignment', device: 'Device', group: 'Group', connector: 'Connector', request: 'Request' };
+  const KIND = { failure: 'Failure', audit: 'Audit log', assignment: 'Assignment', device: 'Device', group: 'Group', connector: 'Connector', request: 'Request' };
 
   function card(r, i) {
     const on = el('input', { type: 'checkbox', checked: r.on });
@@ -204,7 +209,7 @@ for (const t of Object.values(TEMPLATES)) t.rules = t.rules.map((r, i) => ({ id:
     const button = (text, label, fn, disabled) => { const b = el('button', { type: 'button', disabled: !!disabled }, text); b.setAttribute('aria-label', `${label} rule ${i + 1}`); b.addEventListener('click', () => { fn(); draw(); }); return b; };
     const box = el('div', {}, el('div', { className: 'm-head' }, el('label', {}, on, el('span', {}, `${i + 1}. ${KIND[r.type]}: `, el('span', { className: 'hint m-text' }))),
       button('Copy', 'Copy', () => config.rules.splice(i + 1, 0, { ...copy(r), id: newId() })), button('Remove', 'Remove', () => config.rules.splice(i, 1))),
-      ...FORMS[r.type](r), row(field('Report as', select(r, 'level', { high: 'Important (red, on top)', normal: 'Normal', quiet: 'List only (collapsed, not counted on the icon)' })), field('Your note', input(r, 'note', 'e.g. what to do'), 'optional')));
+      ...FORMS[r.type](r), row(field('Report as', select(r, 'level', { high: 'Important (red, on top)', normal: 'Normal', quiet: 'List only (collapsed, not counted on the icon)' }, r.type === 'failure')), field('Your note', input(r, 'note', 'e.g. what to do'), 'optional')));
     if (r.type !== 'audit') box.append(check(r, 'onlyNew', 'Only new findings: skip what exists at the first check'));
     return box;
   }
@@ -230,7 +235,20 @@ for (const t of Object.values(TEMPLATES)) t.rules = t.rules.map((r, i) => ({ id:
     const inDays = (d) => new Date(now + d * 864e5 + 36e5).toISOString();
     const connector = (text, kind, body) => ({ text, run: () => E.checkConnectors(E.connectorRows(kind, body), config, now) });
     const request = (text, kind, o) => ({ text, run: () => E.checkRequests({ [kind]: [{ id: 'q', ...o }] }, config) });
+    // Failures: made-up answers, the shape is the one of Graph
+    const failure = (text, check, data, devices) => ({ text, run: () => E.checkFailures({ [check]: data }, devices || [d1, d2], config, now) });
+    const appFails = (n, name) => [{ row: { ApplicationId: 'a', DisplayName: name, FailedDeviceCount: n }, rows: [{ DeviceId: 'd1', DeviceName: d1.deviceName, InstallState: 2, HexErrorCode: '0x87D30006', AppInstallStateDetails_loc: 'Invalid detection rule or unable to parse detection rule.', LastModifiedDateTime: at(2) }] }];
+    const policy = (name, more) => [{ row: { PolicyId: 'p', PolicyName: name, NumberOfNonCompliantOrErrorDevices: 0, NumberOfConflictDevices: 0, ...more }, rows: [] }];
     const out = [
+      failure('The app "Citrix Workspace" fails on 12 devices', 'apps', appFails(12, 'Citrix Workspace')), failure('The app "VLC" fails on 1 device', 'apps', appFails(1, 'VLC')),
+      failure('The policy "iOS VPN" has an error on 1 device', 'policies', policy('iOS VPN', { NumberOfNonCompliantOrErrorDevices: 1 })), failure('"Win Edge Baseline" conflicts on 2 devices', 'conflicts', policy('Win Edge Baseline', { NumberOfConflictDevices: 2 })),
+      failure('5 devices do not meet the policy "Win Compliance"', 'compliance', policy('Win Compliance', { NumberOfNonCompliantOrErrorDevices: 5 })),
+      failure('An Autopilot deployment failed yesterday', 'autopilot', [{ id: 'e', deviceId: 'd1', managedDeviceName: 'PC-NEW', accountSetupStatus: 'failure', deploymentEndDateTime: at(24) }]),
+      failure('The remediation "BIOS update" does not help on 2 devices', 'remediations', [{ row: { id: 'r', displayName: 'BIOS update', runSummary: { issueReoccurredDeviceCount: 2 } }, rows: [] }]),
+      failure('A wipe has waited for 2 days', 'actions', [{ action: 'factoryReset', actionState: 'pending', managedDeviceId: 'd1', initiatedByUserPrincipalName: up(u2), requestDateTime: at(49) }]),
+      failure('PC-0815 had no contact for 20 days', 'stale', [], [dev('s', 'PC-0815', u1, { lastSyncDateTime: at(480) })]),
+      failure('Real-time protection is off on 1 device', 'defender', [{ DeviceId: 'd1', MalwareProtectionEnabled: true, RealTimeProtectionEnabled: false, LastReportedDateTime: at(3) }]),
+      failure('A LAPS password is 10 days overdue', 'laps', [{ id: 'aad-d1', refreshDateTime: at(240) }], [d1]), failure('Entra ID has no recovery key for an encrypted device', 'bitlocker', [], [d1]),
       audit(`${u1} wipes the own device ${d1.deviceName}`, u1, 'wipe ManagedDevice', 'wipe', 'd1'),
       audit(`${u1} wipes ${d2.deviceName}, the device of ${u2}`, u1, 'wipe ManagedDevice', 'wipe', 'd2'),
       audit('admin deletes the device KIOSK-01', 'admin', 'Delete ManagedDevice', '', 'd3'),

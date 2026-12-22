@@ -1,5 +1,10 @@
 Browser extension built with the Intune monitor builder. It only reads.
 
+What it shows
+Tabs for apps, policies, devices, security and service. "New in the last 24 hours" is what the number on the icon counts,
+"Open for longer" is everything that still exists. A finding with a number of devices comes back when it grows,
+even if you dismissed it. Click the device names to see all of them with the reason.
+
 Install
 1. Extract the ZIP to a folder that stays there. The browser runs the extension from it.
 2. Edge: open edge://extensions (Chrome: chrome://extensions) and turn on Developer mode.
@@ -28,7 +33,10 @@ Limits
 - The browser must be running. After a restart or after 24 hours the extension signs in silently if it can;
   otherwise the icon shows "!".
 - The Intune audit log can lag by a few minutes. Assignments are checked every 5 minutes,
-  connectors and tokens every hour. "Check now" reads everything.
+  failures, connectors and tokens every hour. "Check now" reads everything.
+- Intune reports can be hours behind the device. Most of them are Graph beta and can change.
+- LAPS and BitLocker checks need an Entra role of your account, for example Global Reader. They read dates and IDs, no passwords or keys.
+- Conflicts: Intune names the policy and the devices, not the second policy.
 - For alerts while no browser runs, use Azure Monitor or another service.
 
 Remove

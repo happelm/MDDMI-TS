@@ -59,8 +59,34 @@ export const REQUESTS = {
   elevation: { label: 'EPM elevation request is waiting', scope: CONFIGURATION },
   health: { label: 'Microsoft reports an open Intune issue', scope: 'ServiceHealth.Read.All' }
 };
+// Failures that Intune only shows in reports. Each check has a tab in the side panel.
+const DEVICES = 'DeviceManagementManagedDevices.Read.All', SCRIPTS = 'DeviceManagementScripts.Read.All';
+export const CHECKS = {
+  apps: { group: 'Apps', tab: 'apps', label: 'App installation failed', scopes: ['DeviceManagementApps.Read.All', CONFIGURATION] },
+  policies: { group: 'Policies', tab: 'policies', label: 'Configuration policy with errors', scopes: [CONFIGURATION] },
+  conflicts: { group: 'Policies', tab: 'policies', label: 'Configuration policy in conflict', scopes: [CONFIGURATION] },
+  compliance: { group: 'Policies', tab: 'policies', label: 'Compliance policy not met', scopes: [CONFIGURATION] },
+  autopilot: { group: 'Devices', tab: 'devices', label: 'Autopilot deployment failed', scopes: [DEVICES] },
+  remediations: { group: 'Devices', tab: 'devices', label: 'Remediation does not help', scopes: [SCRIPTS] },
+  scripts: { group: 'Devices', tab: 'devices', label: 'Platform script failed', scopes: [SCRIPTS] },
+  updates: { group: 'Devices', tab: 'devices', label: 'Windows update policy with errors', scopes: [CONFIGURATION] },
+  actions: { group: 'Devices', tab: 'devices', label: 'Remote action failed or waits for more than a day', scopes: [DEVICES] },
+  stale: { group: 'Devices', tab: 'devices', label: 'Device without contact', scopes: [DEVICES] },
+  defender: { group: 'Security', tab: 'security', label: 'Defender is off or outdated', scopes: [DEVICES, CONFIGURATION] },
+  malware: { group: 'Security', tab: 'security', label: 'Active malware', scopes: [DEVICES, CONFIGURATION] },
+  laps: { group: 'Security', tab: 'security', label: 'LAPS password is overdue', scopes: [DEVICES, 'DeviceLocalCredential.ReadBasic.All'] },
+  bitlocker: { group: 'Security', tab: 'security', label: 'BitLocker recovery key is missing in Entra ID', scopes: [DEVICES, 'BitlockerKey.ReadBasic.All'] }
+};
+export const TABS = { apps: 'Apps', policies: 'Policies', devices: 'Devices', security: 'Security', service: 'Service' };
+export function tabOf(f) {
+  if (f.source === 'failure') return CHECKS[f.id.split(':')[1]]?.tab || 'devices';
+  if (f.source === 'connector' || f.source === 'request') return 'service';
+  if (f.source === 'assignment') return 'policies';
+  if (f.source === 'audit') return { devices: 'devices', scripts: 'devices', policies: 'policies', apps: 'apps' }[f.area] || 'service';
+  return 'devices';
+}
 // Every rule type except audit describes a state: a finding is resolved when the problem is gone.
-export const STATES = ['group', 'assignment', 'device', 'connector', 'request'];
+export const STATES = ['group', 'assignment', 'device', 'connector', 'request', 'failure'];
 export const PLATFORMS = ['Windows', 'iOS', 'Android', 'macOS', 'Linux'];
 
 /* ---------- names and numbers ---------- */
@@ -89,6 +115,7 @@ export const shortUser = (upn) => (upn || '').split('@')[0].replace(/^[0-9a-f]{3
 const real = (v) => (v && v !== '<null>' ? v : '');
 const groupLink = (id) => 'https://entra.microsoft.com/#view/Microsoft_AAD_IAM/GroupDetailsMenuBlade/~/Members/groupId/' + encodeURIComponent(id);
 const deviceLink = (id) => 'https://intune.microsoft.com/#view/Microsoft_Intune_Devices/DeviceSettingsMenuBlade/~/overview/mdmDeviceId/' + encodeURIComponent(id);
+const appLink = (id) => 'https://intune.microsoft.com/#view/Microsoft_Intune_Apps/SettingsMenu/~/0/appId/' + encodeURIComponent(id);
 const active = (config, type) => config.rules.filter((r) => r.on && r.type === type);
 const note = (rule) => (rule.note ? ' ' + rule.note.trim() : '');
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -306,18 +333,142 @@ export function checkRequests(data, config) {
   return collect(out);
 }
 
+/* ---------- failures from the Intune reports ---------- */
+// Report answer {Schema: [{Column}], Values: [[...]]} -> [{column: value}]. Inside $batch the answer is Base64.
+export function table(body) {
+  const b = typeof body === 'string' ? JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(body), (c) => c.charCodeAt(0)))) : body || {};
+  const names = (b.Schema || []).map((c) => c.Column);
+  return (b.Values || []).map((v) => Object.fromEntries(names.map((n, i) => [n, v[i]])));
+}
+const utc = (t) => (!t || t.startsWith('0001') ? '' : /(Z|[+-]\d\d:\d\d)$/.test(t) ? t : t + 'Z');   // report times are UTC without a suffix
+const firstLine = (t) => { const s = (t || '').trim().split(/\r?\n/)[0].trim(); return s.length > 160 ? s.slice(0, 159) + '…' : s; };
+const dot = (t) => (!t || /[.!?…]$/.test(t) ? t : t + '.');
+const on = (n) => (n === 1 ? '1 device' : n + ' devices');
+// A device has one row per user and one for the system: the newest one counts
+function perDevice(rows) {
+  const m = new Map();
+  for (const r of rows) { const old = m.get(r.id); if (!old || r.time > old.time) m.set(r.id, { ...r, user: r.user || (old && old.user) || '' }); else if (!old.user) old.user = r.user; }
+  return [...m.values()].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+}
+// "0x…: reason." of most devices; the others keep their own reason in the device list
+function commonReason(devices) {
+  const n = new Map();
+  for (const d of devices) if (d.detail) n.set(d.detail, (n.get(d.detail) || 0) + 1);
+  const [top] = [...n].sort((a, b) => b[1] - a[1]);
+  return top ? dot(top[0]) + (n.size > 1 ? ` ${top[1]} of ${devices.length} devices, the others have another reason.` : '') : '';
+}
+const newest = (devices) => devices.reduce((t, d) => (d.time > t ? d.time : t), '');
+const REMOTE = { factoryReset: 'Wipe', removeCompanyData: 'Retire', delete: 'Delete', automaticRedeployment: 'Autopilot Reset', cleanWindowsDevice: 'Fresh Start', initiateOnDemandProactiveRemediation: 'Run remediation', rebootNow: 'Restart', syncDevice: 'Sync', locateDevice: 'Locate device', rotateLocalAdminPassword: 'Rotate local admin password', rotateBitLockerKeys: 'BitLocker key rotation', resetPasscode: 'Reset passcode', remoteLock: 'Remote lock' };
+const words = (s) => cap(s.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase());
+const device = (d, more) => ({ id: d.id, name: d.deviceName || d.id, user: d.userPrincipalName || '', time: '', ...more });
+
+/* One reader per check: Graph answer -> [{key, title, text, count, time, devices, link}].
+   ctx = { devices: managedDevices, days, now }. Reports keep devices for a while after a wipe, so security findings need a device that still exists. */
+const READ = {
+  apps: (data) => data.map(({ row, rows }) => {
+    const devices = perDevice(rows.filter((r) => r.InstallState === 2).map((r) => ({ id: r.DeviceId, name: r.DeviceName || r.DeviceId, user: r.UserPrincipalName, time: utc(r.LastModifiedDateTime), detail: [r.HexErrorCode, r.AppInstallStateDetails_loc].filter(Boolean).join(': ') })));
+    return { key: row.ApplicationId, title: `"${row.DisplayName}" fails on ${on(row.FailedDeviceCount)}`, text: commonReason(devices) || 'Intune reports no reason.', count: row.FailedDeviceCount, devices, link: appLink(row.ApplicationId) };
+  }),
+  policies: (data) => policyItems(data, 'NumberOfNonCompliantOrErrorDevices', /^(error|noncompliant)$/i, 'has errors on'),
+  conflicts: (data) => policyItems(data, 'NumberOfConflictDevices', /conflict/i, 'conflicts on', 'Another policy sets the same setting to another value.'),
+  compliance: (data) => policyItems(data, 'NumberOfNonCompliantOrErrorDevices', /^(error|noncompliant)$/i, 'is not met by'),
+  autopilot: (data, ctx) => {
+    const step = (e) => (e.deviceSetupStatus === 'failure' ? 'Device setup failed' : e.accountSetupStatus === 'failure' ? 'Account setup failed' : 'Deployment failed');
+    // Until the device has its final name, Graph shows an ID as name
+    const rows = data.filter((e) => ctx.now - Date.parse(e.deploymentEndDateTime || e.eventDateTime) < ctx.days * DAY)
+      .map((e) => ({ id: e.deviceId || e.id, name: e.managedDeviceName && e.managedDeviceName !== e.deviceId ? e.managedDeviceName : 'Serial number ' + (e.deviceSerialNumber || 'unknown'), user: e.userPrincipalName, time: utc(e.deploymentEndDateTime || e.eventDateTime), detail: step(e) + (e.windows10EnrollmentCompletionPageConfigurationDisplayName ? `, ESP profile "${e.windows10EnrollmentCompletionPageConfigurationDisplayName}"` : ''), gone: true }));
+    return rows.length ? [{ key: 'failed', title: `${rows.length === 1 ? '1 Autopilot deployment' : rows.length + ' Autopilot deployments'} failed`, text: `In the last ${days(ctx.days)}. ${commonReason(rows)}`.trim(), count: rows.length, devices: rows }] : [];
+  },
+  remediations: (data) => data.map(({ row, rows }) => {
+    const s = row.runSummary, count = (s.issueReoccurredDeviceCount || 0) + (s.remediationScriptErrorDeviceCount || 0) + (s.detectionScriptErrorDeviceCount || 0);
+    const devices = perDevice(rows.filter((r) => /^(remediationFailed|scriptError)$/.test(r.remediationState) || r.detectionState === 'scriptError').map((r) => ({ ...device(r.managedDevice || { id: r.id }), time: utc(r.lastStateUpdateDateTime), detail: firstLine(r.remediationScriptError || r.postRemediationDetectionScriptOutput || r.postRemediationDetectionScriptError || r.preRemediationDetectionScriptError) })));
+    const why = [s.issueReoccurredDeviceCount && `the issue is still there on ${on(s.issueReoccurredDeviceCount)}`, s.remediationScriptErrorDeviceCount && `the remediation script fails on ${on(s.remediationScriptErrorDeviceCount)}`, s.detectionScriptErrorDeviceCount && `the detection script fails on ${on(s.detectionScriptErrorDeviceCount)}`].filter(Boolean);
+    return { key: row.id, title: `Remediation "${row.displayName}" does not help on ${on(count)}`, text: `${cap(why.join(', '))}. ${commonReason(devices)}`.trim(), count, devices, time: utc(s.lastScriptRunDateTime) };
+  }),
+  scripts: (data) => data.map(({ row, rows }) => {
+    const all = perDevice(rows.map((r) => ({ ...device(r.managedDevice || { id: r.id }), time: utc(r.lastStateUpdateDateTime), failed: /^(fail|scriptError)$/.test(r.runState), detail: firstLine(r.errorDescription || r.resultMessage) })));
+    const devices = all.filter((d) => d.failed);   // a later run that worked ends the failure
+    return { key: row.id, title: `Script "${row.displayName}" fails on ${on(devices.length)}`, text: commonReason(devices) || 'Intune reports no output.', count: devices.length, devices };
+  }),
+  updates: (data) => data.filter((r) => r.NumberOfDevicesWithErrors > 0).map((r) => ({ key: r.PolicyId, title: `${r.kind} "${r.PolicyName}" has errors on ${on(r.NumberOfDevicesWithErrors)}`, text: 'The devices are in the Windows update reports.', count: r.NumberOfDevicesWithErrors, devices: [] })),
+  actions: (data, ctx) => {
+    const exists = new Map(ctx.devices.map((d) => [d.id, d])), groups = new Map();
+    for (const a of data) {
+      const age = ctx.now - Date.parse(a.requestDateTime), waits = a.actionState !== 'failed';
+      if (!exists.has(a.managedDeviceId) || age > 30 * DAY || (waits && age < DAY)) continue;
+      const key = a.action + (waits ? ':waits' : ':failed');
+      groups.set(key, [...(groups.get(key) || []), { ...device(exists.get(a.managedDeviceId)), time: utc(a.requestDateTime), detail: `Started by ${shortUser(a.initiatedByUserPrincipalName)}` }]);
+    }
+    return [...groups].map(([key, rows]) => { const [action, state] = key.split(':'), devices = perDevice(rows); return { key, title: `${REMOTE[action] || words(action)} ${state === 'failed' ? 'failed on' : 'still waits on'} ${on(devices.length)}`, text: `${state === 'failed' ? 'In the last 30 days.' : 'For more than a day.'} ${commonReason(devices)}`, count: devices.length, devices }; });
+  },
+  stale: (data, ctx) => list1(ctx.devices.filter((d) => utc(d.lastSyncDateTime) && ctx.now - Date.parse(d.lastSyncDateTime) > ctx.days * DAY).map((d) => device(d, { time: d.lastSyncDateTime, detail: `Last sync ${d.lastSyncDateTime.slice(0, 10)}` })), 'stale',
+    (n) => `${on(n)} without contact for ${days(ctx.days)}`, (l) => { const o = l.reduce((a, b) => (b.time < a.time ? b : a)); return `Oldest: ${o.name}, ${days(Math.floor((ctx.now - Date.parse(o.time)) / DAY))}.`; }, (t) => new Date(Date.parse(t) + ctx.days * DAY).toISOString()),
+  defender: (data, ctx) => {
+    const exists = new Map(ctx.devices.map((d) => [d.id, d])), rows = data.filter((r) => exists.has(r.DeviceId)), off = (v) => v === false || v === 0;
+    const part = (key, test, title, detail) => list1(rows.filter(test).map((r) => device(exists.get(r.DeviceId), { time: utc(r.LastReportedDateTime), detail: detail ? detail(r) : '' })), key, title, (l) => commonReason(l) || 'Reported by the device.');
+    return [...part('off', (r) => off(r.MalwareProtectionEnabled), (n) => `Defender is off on ${on(n)}`),
+      ...part('realtime', (r) => !off(r.MalwareProtectionEnabled) && off(r.RealTimeProtectionEnabled), (n) => `Real-time protection is off on ${on(n)}`),
+      ...part('signatures', (r) => r.SignatureUpdateOverdue === true || r.SignatureUpdateOverdue === 1, (n) => `Defender signatures are overdue on ${on(n)}`),
+      ...part('state', (r) => r.DeviceState > 0, (n) => `Defender needs an action on ${on(n)}`, (r) => r.DeviceState_loc)];
+  },
+  malware: (data, ctx) => {
+    const exists = new Map(ctx.devices.map((d) => [d.id, d])), groups = new Map();
+    for (const r of data) if (exists.has(r.DeviceId)) groups.set(r.MalwareId, [...(groups.get(r.MalwareId) || []), r]);
+    return [...groups].flatMap(([id, rows]) => list1(rows.map((r) => device(exists.get(r.DeviceId), { time: utc(r.LastStateChangeDateTime || r.InitialDetectionDateTime), detail: [r.Severity_loc && 'Severity ' + r.Severity_loc, r.State_loc].filter(Boolean).join(', ') })), id, (n) => `Malware "${rows[0].MalwareName || id}" is active on ${on(n)}`, commonReason));
+  },
+  laps: (data, ctx) => {
+    // A device that was offline can't rotate: only a contact after the due date counts
+    const due = new Map(data.map((c) => [c.id.toLowerCase(), c.refreshDateTime]));
+    return list1(ctx.devices.filter((d) => { const t = utc(due.get((d.azureADDeviceId || '').toLowerCase())); return t && Date.parse(d.lastSyncDateTime) - Date.parse(t) > 3 * DAY; })
+      .map((d) => device(d, { time: utc(due.get(d.azureADDeviceId.toLowerCase())), detail: `Due since ${due.get(d.azureADDeviceId.toLowerCase()).slice(0, 10)}` })), 'overdue', (n) => `LAPS password is overdue on ${on(n)}`, () => 'The device had contact with Intune after the due date, but Entra ID has no newer password.');
+  },
+  bitlocker: (data, ctx) => {
+    const has = new Set(data.map((k) => (k.deviceId || '').toLowerCase()));
+    return list1(ctx.devices.filter((d) => /^windows/i.test(d.operatingSystem || '') && d.isEncrypted === true && d.azureADDeviceId && !has.has(d.azureADDeviceId.toLowerCase())).map((d) => device(d, { detail: '' })), 'missing',
+      (n) => `No BitLocker recovery key in Entra ID for ${on(n)}`, () => 'Intune reports the devices as encrypted. Keys in Active Directory are not checked.');
+  }
+};
+// One finding for all devices of a check. since = turns the newest device time into the time of the finding
+function list1(rows, key, title, text, since = (t) => t) {
+  const devices = perDevice(rows);
+  return devices.length ? [{ key, title: title(devices.length), text: text(devices), count: devices.length, devices, time: newest(devices) && since(newest(devices)) }] : [];
+}
+function policyItems(data, column, status, verb, hint) {
+  return data.filter(({ row }) => row[column] > 0).map(({ row, rows }) => {
+    const devices = perDevice(rows.filter((r) => status.test(r.ReportStatus || '')).map((r) => ({ id: r.IntuneDeviceId, name: r.DeviceName || r.IntuneDeviceId, user: r.UPN, time: utc(r.PspdpuLastModifiedTimeUtc), detail: '' })));
+    const type = row.UnifiedPolicyType_loc;
+    return { key: row.PolicyId, title: `"${row.PolicyName}" ${verb} ${on(row[column])}`, text: [type && type !== 'Unknown' ? type + '.' : '', hint].filter(Boolean).join(' '), count: row[column], devices };
+  });
+}
+/* data = {check: Graph answer}; a check without an entry did not run */
+export function checkFailures(data, devices, config, now) {
+  const out = [];
+  for (const r of active(config, 'failure')) for (const k of r.checks) {
+    if (!data[k]) continue;
+    for (const i of READ[k](data[k], { devices, days: Number(r.days) || 14, now })) {
+      if (!i.count) continue;
+      const time = i.time ?? newest(i.devices);
+      out.push({ id: `failure:${k}:${i.key}`, source: 'failure', rule: r.id, level: Number(r.highFrom) > 0 && i.count >= Number(r.highFrom) ? 'high' : r.level, title: i.title, text: (i.text + note(r)).trim(), link: i.link || '', who: '', area: k === 'scripts' || k === 'remediations' ? 'scripts' : CHECKS[k].tab,
+        count: i.count, devices: i.devices.slice(0, 50).map((d) => ({ name: d.name, user: d.user ? shortUser(d.user) : '', detail: d.detail || '', link: d.gone ? '' : deviceLink(d.id) })), ...(time ? { time } : {}) });
+    }
+  }
+  return collect(out);
+}
+
 /* ---------- export ---------- */
 export function toCsv(findings, separator = ',') {
   // A leading = + - @ would run as a formula in Excel
   const cell = (v) => { const s = String(v ?? '').replace(/\r?\n/g, ' '); return `"${(/^[=+\-@\t]/.test(s) ? "'" + s : s).replace(/"/g, '""')}"`; };
-  const rows = findings.map((f) => [f.time, LEVELS[f.level], f.state === 'known' ? 'existed at the first check' : f.state, f.source, f.title, f.text, f.resolvedAt]);
-  return '\ufeff' + [['Time (UTC)', 'Level', 'State', 'Source', 'Finding', 'Details', 'Fixed (UTC)'], ...rows].map((r) => r.map(cell).join(separator)).join('\r\n') + '\r\n';
+  const rows = findings.map((f) => [f.time, LEVELS[f.level], f.state === 'known' ? 'existed at the first check' : f.state, f.source, f.title, f.text, (f.devices || []).map((d) => d.name).join(', '), f.resolvedAt]);
+  return '\ufeff' + [['Time (UTC)', 'Level', 'State', 'Source', 'Finding', 'Details', 'Devices', 'Fixed (UTC)'], ...rows].map((r) => r.map(cell).join(separator)).join('\r\n') + '\r\n';
 }
 
 /* ---------- stored list ---------- */
 /* Returns {list, fresh, baselined}. fresh = new findings that are more than "List only".
    State findings are resolved when the problem is gone; checked names the sources that really ran ("connector", or "connector:apns" for a part of it).
    A higher stage (30 days, 7 days, expired) reports a finding again, even if it was dismissed.
+   A finding with a count is reported again when it grows by a tenth, at least by 1.
+   At the first check of a rule, time is when it happened if Graph knows it; later it is when the extension saw it.
    A rule with onlyNew does not report what already exists at its first check. */
 export function mergeFindings(old, found, checked, config, baselined, now) {
   const byId = new Map(old.map((f) => [f.id, { ...f }])), seen = new Set(found.map((f) => f.id)), fresh = [];
@@ -326,11 +477,13 @@ export function mergeFindings(old, found, checked, config, baselined, now) {
     const prev = byId.get(f.id);
     if (!prev || prev.state === 'resolved') {
       const known = !prev && onlyNew.has(f.rule);
-      const item = { ...f, time: f.time || now, state: known ? 'known' : 'open' };
+      const first = !prev && !baselined.includes(f.rule);
+      const item = { ...f, time: (f.source !== 'failure' || first) && f.time ? f.time : now, state: known ? 'known' : 'open', ...(f.count ? { reported: f.count } : {}) };
       byId.set(f.id, item);
       if (!known && f.level !== 'quiet') fresh.push(item);
     } else {
-      const item = { ...prev, title: f.title, level: f.level, rule: f.rule, text: prev.by ? f.text + ' ' + prev.by : f.text, ...(f.stage ? { stage: f.stage } : {}) };
+      const item = { ...prev, title: f.title, level: f.level, rule: f.rule, text: prev.by ? f.text + ' ' + prev.by : f.text, ...(f.stage ? { stage: f.stage } : {}), ...(f.count ? { count: f.count, devices: f.devices, link: f.link } : {}) };
+      if (f.count && prev.state !== 'known' && f.count >= prev.reported + Math.max(1, Math.ceil(prev.reported / 10))) { Object.assign(item, { state: 'open', time: now, was: prev.reported, reported: f.count }); if (f.level !== 'quiet') fresh.push(item); }
       if (f.stage > (prev.stage || 0)) { item.state = 'open'; item.time = now; if (f.level !== 'quiet') fresh.push(item); }
       byId.set(f.id, item);
     }
@@ -355,6 +508,7 @@ export function scopesFor(config) {
     if (r.type === 'assignment') { s.add('GroupMember.Read.All'); if (r.objects.includes('app')) s.add('DeviceManagementApps.Read.All'); if (r.objects.some((o) => o !== 'app')) s.add('DeviceManagementConfiguration.Read.All'); }
     if (r.type === 'connector') r.connectors.forEach((c) => s.add(CONNECTORS[c].scope));
     if (r.type === 'request') r.requests.forEach((q) => s.add(REQUESTS[q].scope));
+    if (r.type === 'failure') r.checks.forEach((c) => CHECKS[c].scopes.forEach((x) => s.add(x)));
   }
   return [...s].sort();
 }
@@ -394,6 +548,10 @@ export function problems(config) {
       if (!(Number(r.syncDays) >= 0)) bad('enter the days without contact, 0 turns this check off.');
     } else if (r.type === 'request') {
       if (!Array.isArray(r.requests) || !r.requests.length || r.requests.some((q) => !Object.hasOwn(REQUESTS, q))) bad('select at least one entry.');
+    } else if (r.type === 'failure') {
+      if (!Array.isArray(r.checks) || !r.checks.length || r.checks.some((c) => !Object.hasOwn(CHECKS, c))) bad('select at least one check.');
+      if (!(Number(r.days) > 0)) bad('enter a number of days greater than 0.');
+      if (!(Number(r.highFrom) >= 0)) bad('enter the number of devices, 0 turns this off.');
     } else bad('unknown rule type.');
   });
   return out;
@@ -409,5 +567,6 @@ export function describe(r) {
   if (r.type === 'assignment') return `${cap(or(r.objects.map((o) => OBJECTS[o])) || '…')}${{ any: '', numbered: ' of numbered users', named: ' named ' + (r.ownerValue || '…') }[r.owner]} assigned to ${or(r.targets.map((t) => (t === 'group' ? 'a group named ' + (r.targetValue || '…') : TARGETS[t]))) || '…'}.`;
   if (r.type === 'connector') return `${or(r.connectors.map((c) => CONNECTORS[c].label)) || '…'}: expires within ${r.expireDays || '…'} days${Number(r.syncDays) > 0 ? `, no contact for ${r.syncDays} days` : ''} or has a problem.`;
   if (r.type === 'request') return `${or(r.requests.map((q) => REQUESTS[q].label)) || '…'}.`;
+  if (r.type === 'failure') return `${or(r.checks.map((c) => CHECKS[c].label)) || '…'}${r.checks.some((c) => c === 'stale' || c === 'autopilot') ? ` (${r.days || '…'} days)` : ''}${Number(r.highFrom) > 0 && r.level !== 'high' ? `, important from ${on(Number(r.highFrom))}` : ''}.`;
   return `${r.platforms.length ? 'A device with ' + or(r.platforms) : 'A device'}${r.names && r.names !== '*' ? ' named ' + r.names : ''} ${CONDITIONS[r.condition].label.replace('…', r.value || '…')}.`;
 }

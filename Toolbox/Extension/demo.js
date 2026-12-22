@@ -8,7 +8,29 @@ const devices = () => Array.from({ length: 6 }, (_, i) => ({ id: 'dev' + (i + 1)
 const event = (id, hours, who, activityType, displayName, resourceId) => ({ id: 'demo-' + id, activityDateTime: ago(hours), activityType, activityResult: 'Success', actor: { userPrincipalName: who }, resources: [{ displayName, resourceId }] });
 const member = (n) => ({ '@odata.type': '#microsoft.graph.device', id: 'member' + n, deviceId: 'entra' + n, displayName: `PC-STUDENT${n}` });
 
+// Report answer of Intune: column names and rows
+const table = (Columns, ...Values) => ({ TotalRowCount: Values.length, Schema: Columns.split(' ').map((Column) => ({ Column })), Values });
+const APP = 'ApplicationId DisplayName FailedDeviceCount', APP_DEVICE = 'DeviceId DeviceName UserPrincipalName InstallState HexErrorCode AppInstallStateDetails_loc LastModifiedDateTime';
+const POLICY = 'PolicyId PolicyName UnifiedPolicyType_loc NumberOfNonCompliantOrErrorDevices NumberOfConflictDevices', POLICY_DEVICE = 'IntuneDeviceId DeviceName UPN ReportStatus PspdpuLastModifiedTimeUtc';
+const failed = (n, code, why, hours) => ['dev' + n, `PC-STUDENT${n}`, user(n), 2, code, why, ago(hours)];
+const REPORTS = {
+  getFailedMobileAppsReport: () => table(APP, ['app-citrix', 'Citrix Workspace', 5], ['app-vlc', 'VLC', 1], ['app-ok', 'Company Portal', 0]),
+  'app-citrix': () => table(APP_DEVICE, ...[1, 2, 3, 5, 6].map((n) => failed(n, '0x87D30006', 'Invalid detection rule or unable to parse detection rule.', n))),
+  'app-vlc': () => table(APP_DEVICE, failed(4, '0x87D30017', 'The application is not available in the store region for this device.', 75)),
+  getConfigurationPolicyNonComplianceSummaryReport: () => table(POLICY, ['pol-edge', 'Win Edge Baseline', 'Settings Catalog', 0, 2], ['pol-vpn', 'iOS VPN', 'VPN', 1, 0]),
+  'pol-edge': () => table(POLICY_DEVICE, ...[2, 3].map((n) => ['dev' + n, `PC-STUDENT${n}`, user(n), 'Conflict', ago(3)])),
+  'pol-vpn': () => table(POLICY_DEVICE, ['ios1', 'iPhone of student6', user(6), 'Error', ago(130)]),
+  getCompliancePolicyNonComplianceSummaryReport: () => table(POLICY, ['com-win', 'Win Compliance', 'Unknown', 1, 0]),
+  'com-win': () => table(POLICY_DEVICE, ['dev4', 'PC-STUDENT4', user(4), 'Noncompliant', ago(50)]),
+  getUnhealthyDefenderAgentsReport: () => table('DeviceId DeviceState DeviceState_loc MalwareProtectionEnabled RealTimeProtectionEnabled SignatureUpdateOverdue LastReportedDateTime', ['dev4', 0, 'Clean', true, false, false, ago(6)])
+};
+
 const ANSWERS = {
+  'deviceManagement/autopilotEvents': () => [{ id: 'ap1', deviceId: 'dev6', managedDeviceName: 'PC-STUDENT6', userPrincipalName: user(6), deploymentState: 'failure', deviceSetupStatus: 'success', accountSetupStatus: 'failure', deploymentEndDateTime: ago(9), windows10EnrollmentCompletionPageConfigurationDisplayName: 'ESP Standard' }],
+  'deviceManagement/deviceHealthScripts': () => [{ id: 'rem1', displayName: 'BIOS update', runSummary: { issueReoccurredDeviceCount: 2, lastScriptRunDateTime: ago(480) } }],
+  'deviceManagement/remoteActionAudits': () => [{ id: 'act1', action: 'factoryReset', actionState: 'pending', managedDeviceId: 'dev5', initiatedByUserPrincipalName: 'admin@contoso.com', requestDateTime: ago(55) }],
+  'directory/deviceLocalCredentials': () => [{ id: 'entra1', refreshDateTime: ago(240) }],
+  'informationProtection/bitlocker/recoveryKeys': () => [1, 3, 5, 6].map((n) => ({ id: 'key' + n, deviceId: 'entra' + n })),
   'deviceManagement/managedDevices': devices,
   'deviceManagement/auditEvents': () => [
     event(1, 0.2, user(2), 'wipe ManagedDevice', 'wipe', 'dev5'),
@@ -24,9 +46,16 @@ const ANSWERS = {
   'deviceAppManagement/vppTokens': () => [{ id: 'vpp1', displayName: 'Contoso iPads', state: 'valid', lastSyncStatus: 'completed', lastSyncDateTime: ago(5), expirationDateTime: ago(-300) }],
   'deviceManagement/operationApprovalRequests': () => [{ id: 'req1', status: 'needsApproval', payloadOperation: 'Create', payloadName: 'Set-Wallpaper', requestDateTime: ago(0.3), requestJustification: 'New branding', requestor: { user: { Upn: user(6) } } }]
 };
+const run = (n) => ({ id: 'run' + n, detectionState: 'fail', remediationState: 'remediationFailed', postRemediationDetectionScriptOutput: 'BIOS version 1.35 is too old', lastStateUpdateDateTime: ago(480), managedDevice: { id: 'dev' + n, deviceName: `PC-STUDENT${n}`, userPrincipalName: user(n) } });
+function inBatch(r) {
+  if (r.body) return REPORTS[/'(.+)'/.exec(r.body.filter)[1]]();
+  if (r.url.includes('deviceRunStates')) return { value: [run(1), run(3)] };
+  return { value: r.url.includes('/g1/') ? [member(1), member(6)] : [member(2)] };
+}
 export function demoGraph(path, options = {}) {
   const key = path.split('?')[0];
-  if (key === '$batch') return { responses: JSON.parse(options.body).requests.map((r) => ({ id: r.id, status: 200, body: { value: r.url.includes('/g1/') ? [member(1), member(6)] : [member(2)] } })) };
+  if (key.startsWith('deviceManagement/reports/')) return REPORTS[key.slice(25)] ? REPORTS[key.slice(25)]() : table('PolicyId');
+  if (key === '$batch') return { responses: JSON.parse(options.body).requests.map((r) => ({ id: r.id, status: 200, body: inBatch(r) })) };
   if (key === 'deviceManagement/applePushNotificationCertificate') return { id: 'apns', appleIdentifier: 'mdm@contoso.com', expirationDateTime: ago(-16.5 * 24) };
   if (key === 'deviceManagement/androidManagedStoreAccountEnterpriseSettings') return { id: 'play', bindStatus: 'notBound' };
   if (key === 'deviceManagement/windowsAutopilotSettings') return { id: 'autopilot', syncStatus: 'completed', lastSyncDateTime: ago(3) };
