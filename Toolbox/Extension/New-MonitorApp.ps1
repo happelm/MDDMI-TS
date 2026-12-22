@@ -15,7 +15,7 @@
     The settings of the extension show the right value. The default belongs to the ZIP of the builder.
 
 .PARAMETER Update
-    The app registration already exists: set the permissions of this script on it and add the redirect URI if it is missing.
+    The app registration already exists: set the name and the permissions of this script on it and add the redirect URI if it is missing.
     Use it after you changed the rules, or when the extension got another ID (store version instead of an unpacked folder).
 
 .EXAMPLE
@@ -23,7 +23,7 @@
 #>
 param(
     [Parameter(Mandatory = $true)][string]$TenantId,
-    [string]$DisplayName = 'Intune Browser Monitor',
+    [string]$DisplayName = 'Tenant Monitor for Microsoft Intune',
     [string]$RedirectUri = 'https://mhhaglllabgkjpcdhengalcfhhlolnmj.chromiumapp.org/',
     [switch]$Update
 )
@@ -52,10 +52,11 @@ function Send-GraphRetry {
 }
 
 $me = Send-Graph GET 'me?$select=id,userPrincipalName'
-$filter = "displayName eq '{0}'" -f $DisplayName.Replace("'", "''")
+# Versions before 0.4 used the second name
+$filter = "displayName eq '{0}' or displayName eq 'Intune Browser Monitor'" -f $DisplayName.Replace("'", "''")
 $existing = @((Send-Graph GET ('applications?$filter=' + [uri]::EscapeDataString($filter))).value)
-if ($existing.Count -gt 1) { throw "There are $($existing.Count) app registrations named '$DisplayName'. Delete the wrong ones first." }
-if ($existing.Count -and -not $Update) { throw "'$DisplayName' already exists (client ID $($existing[0].appId)). Run the script with -Update to set its permissions." }
+if ($existing.Count -gt 1) { throw "There are $($existing.Count) app registrations of the monitor: $($existing.displayName -join ', '). Delete the wrong ones first." }
+if ($existing.Count -and -not $Update) { throw "'$($existing[0].displayName)' already exists (client ID $($existing[0].appId)). Run the script with -Update to set its name and permissions." }
 if (-not $existing.Count -and $Update) { throw "'$DisplayName' was not found. Run the script without -Update." }
 
 $graph = @((Send-Graph GET ('servicePrincipals?$filter=' + [uri]::EscapeDataString("appId eq '$graphAppId'"))).value)[0]
@@ -69,7 +70,7 @@ $required = @(@{ resourceAppId = $graphAppId; resourceAccess = @($access) })
 if ($Update) {
     $app = $existing[0]
     $uris = @(@($app.spa.redirectUris) + $RedirectUri | Where-Object { $_ } | Select-Object -Unique)
-    Send-Graph PATCH "applications/$($app.id)" @{ requiredResourceAccess = $required; spa = @{ redirectUris = $uris } } | Out-Null
+    Send-Graph PATCH "applications/$($app.id)" @{ displayName = $DisplayName; requiredResourceAccess = $required; spa = @{ redirectUris = $uris } } | Out-Null
     $sp = @((Send-Graph GET ('servicePrincipals?$filter=' + [uri]::EscapeDataString("appId eq '$($app.appId)'"))).value)[0]
     if (-not $sp) { throw 'The enterprise application is missing. Delete the app registration and run the script without -Update.' }
 }
