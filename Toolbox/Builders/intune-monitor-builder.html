@@ -32,11 +32,12 @@ title: 'Intune monitor builder'
   .imb .m-rule { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: start; border-radius: 6px; padding: 10px; cursor: pointer; } .imb .m-rule:hover { background: #eaeef2; }
   .imb .m-rule.sel { background: #fff; box-shadow: 0 0 0 1px var(--line), 0 1px 3px rgba(31,35,40,.12); }
   .imb .m-rule > input { margin-top: 3px; }
-  .imb .m-rule button { all: unset; cursor: pointer; display: block; } .imb .m-rule button:hover:not(:disabled) { background: none; } .imb .m-rule button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; border-radius: 4px; }
+  .imb .m-rule button { all: unset; cursor: pointer; display: block; min-width: 0; } .imb .m-rule button:hover:not(:disabled) { background: none; } .imb .m-rule button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; border-radius: 4px; }
   .imb .m-title { display: flex; justify-content: space-between; gap: 8px; font-weight: 600; font-size: 14px; }
-  .imb .m-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; color: var(--muted); font-size: 13px; }
+  .imb .m-text { display: block; color: var(--muted); font-size: 13px; }
   .imb .m-rule.off button { opacity: .55; }
   .imb .lv { font-weight: 600; font-size: 13px; white-space: nowrap; } .imb .lv.high { color: var(--red); } .imb .lv.normal { color: var(--blue); } .imb .lv.quiet, .imb .lv.none { color: var(--muted); font-weight: 400; }
+  .imb .m-title .lv { flex: none; line-height: 21px; }
   .imb #new { width: 100%; margin-top: 8px; }
 
   .imb .edit { padding: 20px 24px 24px; }
@@ -246,13 +247,26 @@ for (const t of Object.values(TEMPLATES)) t.rules = t.rules.map((r, i) => ({ id:
     assignment: ['Assignments', 'Policies and apps assigned to All devices, All users or a group'],
     device: ['Device state', 'Noncompliant, not synced, not encrypted or low on disk space, one finding per device'],
     group: ['Group members', 'Devices that should not be in a group'] };
+  // Title of a rule: your name, otherwise what it looks for
+  const SHORT = { apps: 'apps', policies: 'policies', conflicts: 'conflicts', compliance: 'compliance', autopilot: 'Autopilot', remediations: 'remediations', scripts: 'scripts', actions: 'remote actions', stale: 'devices without contact', defender: 'Defender', malware: 'malware', laps: 'LAPS', bitlocker: 'BitLocker',
+    apns: 'Apple push certificate', vpp: 'VPP', ade: 'ADE', play: 'Google Play', mtd: 'Mobile Threat Defense', appCreds: 'app secrets', approval: 'approvals', elevation: 'EPM requests', health: 'service issues' };
+  const first = (names) => names.length > 4 ? `${names.slice(0, 3).join(', ')} +${names.length - 3}` : names.join(', ');
+  const auto = (r) => {
+    const t = { failure: () => first(r.checks.map((c) => SHORT[c])), request: () => first(r.requests.map((q) => SHORT[q])),
+      connector: () => first(r.connectors.map((c) => (c === 'autopilot' ? 'Autopilot sync' : SHORT[c]))),
+      audit: () => first(r.actions.map((a) => E.ACTIONS[a].label.replace(/ \(.*/, '').replace(/^./, (x) => x.toLowerCase()))),
+      assignment: () => r.targets.length && 'Assigned to ' + first(r.targets.map((x) => (x === 'group' ? r.targetValue || 'a group' : E.TARGETS[x]))),
+      device: () => 'Device ' + E.CONDITIONS[r.condition].label.replace('…', r.value || '…'), group: () => r.groups && 'Group ' + r.groups }[r.type]();
+    return t ? t[0].toUpperCase() + t.slice(1) : KIND[r.type][0];
+  };
+  const titleOf = (r) => String(r.name || '').trim() || auto(r);
   const LEVEL = { high: ['Important', 'Red, on top'], normal: ['Normal', 'Counted on the icon'], quiet: ['List only', 'Collapsed, not counted'] };
 
   function item(r, i) {
     const on = el('input', { type: 'checkbox', checked: r.on, title: 'Rule on or off' });
     on.setAttribute('aria-label', `Rule ${i + 1} on`);
     on.addEventListener('change', () => { r.on = on.checked; update(); });
-    const open = el('button', { type: 'button' }, el('span', { className: 'm-title' }, el('span', {}, `${i + 1}. ${KIND[r.type][0]}`), el('span', { className: 'lv' })), el('span', { className: 'm-text' }));
+    const open = el('button', { type: 'button' }, el('span', { className: 'm-title' }, el('span', { className: 'm-name' }), el('span', { className: 'lv' })), el('span', { className: 'm-text' }));
     const box = el('div', {}, on, open);
     box.addEventListener('click', (e) => { if (e.target !== on) pick(i); });
     return box;
@@ -268,11 +282,12 @@ for (const t of Object.values(TEMPLATES)) t.rules = t.rules.map((r, i) => ({ id:
       return el('label', {}, c, el('span', { className: 'lv ' + v }, t), el('span', { className: 'hint' }, hint));
     }));
     levels.setAttribute('role', 'radiogroup'); levels.setAttribute('aria-label', 'Report as');
-    return [el('div', { className: 'm-head' }, el('h2', {}, `${i + 1}. ${KIND[r.type][0]}`),
+    return [el('div', { className: 'm-head' }, el('h2', { id: 'title' }),
       button('Copy', () => { config.rules.splice(i + 1, 0, { ...copy(r), id: newId() }); pick(i + 1); }),
-      button('Remove', () => replace(`Rule ${i + 1} removed.`, () => { config.rules.splice(i, 1); selected = Math.min(i, config.rules.length - 1); }))),
+      button('Remove', () => replace(`"${titleOf(r)}" removed.`, () => { config.rules.splice(i, 1); selected = Math.min(i, config.rules.length - 1); }))),
       el('p', { className: 'full', id: 'full' }), ...FORMS[r.type](r).filter(Boolean),
-      part('Report as', levels, field('Your note', input(r, 'note', 'e.g. what to do'), 'Optional, shown with every finding.'), r.type !== 'audit' && check(r, 'onlyNew', 'Only new findings: skip what exists at the first check')),
+      part('Report as', levels, r.type !== 'audit' && check(r, 'onlyNew', 'Only new findings: skip what exists at the first check')),
+      part('Name and note', row(field('Name', input(r, 'name', auto(r)), 'Optional, for the list of rules.'), field('Your note', input(r, 'note', 'e.g. what to do'), 'Optional, shown with every finding.'))),
       part('Examples', el('p', { className: 'hint' }, 'Made-up cases, checked with the code of the extension.'), el('table', {}, el('thead', {}, el('tr', {}, el('th', {}, 'Case'), el('th', {}, 'Result'))), el('tbody', { id: 'preview' })))];
   }
   const kinds = () => [el('h2', {}, config.rules.length ? 'Add a rule' : 'Add your first rule'), el('div', { className: 'kinds' }, ...Object.entries(KIND).map(([type, [t, hint]]) => {
@@ -361,7 +376,8 @@ for (const t of Object.values(TEMPLATES)) t.rules = t.rules.map((r, i) => ({ id:
       const c = $('rules').children[i];
       c.className = `m-rule${i === selected ? ' sel' : ''}${r.on ? '' : ' off'}`;
       c.querySelector('button').setAttribute('aria-current', String(i === selected));
-      c.querySelector('.m-text').textContent = E.describe(r);
+      c.querySelector('.m-name').textContent = `${i + 1}. ${titleOf(r)}`;
+      c.querySelector('.m-text').textContent = KIND[r.type][0];
       const lv = c.querySelector('.lv'); lv.className = 'lv ' + (r.on ? r.level : 'none'); lv.textContent = r.on ? LEVEL[r.level][0] : 'Off';
     });
     const p = E.problems(config);
@@ -377,7 +393,8 @@ for (const t of Object.values(TEMPLATES)) t.rules = t.rules.map((r, i) => ({ id:
     $('scopes').replaceChildren(...(users.size ? [...users].map(([s, n]) => el('tr', {}, el('td', {}, el('code', {}, s)), el('td', {}, `${n.length > 1 ? 'Rules' : 'Rule'} ${n.join(', ')}`))) : [el('tr', {}, el('td', { colSpan: 2 }, 'None'))]));
     const now = config.rules[selected];
     if (now) {
-      $('full').textContent = E.describe(now);
+      $('title').textContent = `${selected + 1}. ${titleOf(now)}`;
+      $('full').textContent = `${KIND[now.type][0]}: ${E.describe(now)}`;
       const rows = samples().filter((x) => x.type === now.type).map((x) => {
         let f; try { f = x.run()[0]; } catch { f = null; }   // an unfinished rule; the list of errors names it
         const n = f && config.rules.findIndex((r) => r.id === f.rule) + 1;

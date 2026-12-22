@@ -24,6 +24,8 @@ $('notify').append(...Object.entries(NOTIFY).map(([v, t]) => new Option(t, v)));
 $('notify').addEventListener('change', () => run('notify', $('notify').value, 'Saved.'));
 $('autoOpen').addEventListener('change', () => run('autoOpen', $('autoOpen').checked, 'Saved. It works after the next reload of the admin center.'));
 $('name').textContent = document.title = chrome.runtime.getManifest().name;
+// The ZIP of the builder has a fixed ID. Without it the browser makes an ID from the folder, and the redirect URI changes with it.
+chrome.management.getSelf().then((me) => { $('looseId').hidden = me.installType !== 'development' || !!chrome.runtime.getManifest().key; });
 $('command').textContent = `.\\New-MonitorApp.ps1 -TenantId <tenant ID> -RedirectUri ${chrome.identity.getRedirectURL()}`;
 $('save').addEventListener('click', () => {
   const v = { tenantId: $('tenantId').value.trim(), clientId: $('clientId').value.trim() };

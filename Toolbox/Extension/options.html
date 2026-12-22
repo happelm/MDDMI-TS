@@ -12,6 +12,7 @@ label { display: block; margin: 12px 0; } select { display: block; margin-top: 4
 <section><h2>Connection</h2>
 <p>Create the app registration once per tenant with <code>New-MonitorApp.ps1</code>. It comes from the <a href="https://happelm.github.io/MDDMI-TS/Toolbox/Builders/intune-monitor-builder.html" target="_blank" rel="noopener">builder</a>, with the permissions of your rules, and prints both IDs:</p>
 <p><code id="command"></code></p>
+<p id="looseId" class="error" hidden>This copy has no fixed ID: the browser makes it from the folder, so the redirect URI changes with every new folder. Use the ZIP from the builder instead.</p>
 <label>Tenant ID<input type="text" id="tenantId" spellcheck="false" autocomplete="off"></label>
 <label>Application (client) ID<input type="text" id="clientId" spellcheck="false" autocomplete="off"></label>
 <div class="row"><button id="save" class="primary">Save and sign in</button><button id="signout">Sign out</button></div>
