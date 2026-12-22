@@ -1,7 +1,7 @@
 // Rule engine: data in, findings out. No browser API and no network here. The builder page uses the same file for its preview.
 
 export const LEVELS = { high: 'Important', normal: 'Normal', quiet: 'List only' };
-// Notifications of the operating system. The bar and the number on the icon don't depend on it.
+// Notifications of the operating system. The side panel and the number on the icon don't depend on it.
 export const NOTIFY = { off: 'Off', high: 'Important only', all: 'Important and Normal' };
 export const RANK = { quiet: 0, normal: 1, high: 2 };
 
@@ -310,7 +310,7 @@ export function checkRequests(data, config) {
 export function toCsv(findings, separator = ',') {
   // A leading = + - @ would run as a formula in Excel
   const cell = (v) => { const s = String(v ?? '').replace(/\r?\n/g, ' '); return `"${(/^[=+\-@\t]/.test(s) ? "'" + s : s).replace(/"/g, '""')}"`; };
-  const rows = findings.filter((f) => f.source !== 'sample').map((f) => [f.time, LEVELS[f.level], f.state === 'known' ? 'existed at the first check' : f.state, f.source, f.title, f.text, f.resolvedAt]);
+  const rows = findings.map((f) => [f.time, LEVELS[f.level], f.state === 'known' ? 'existed at the first check' : f.state, f.source, f.title, f.text, f.resolvedAt]);
   return '\ufeff' + [['Time (UTC)', 'Level', 'State', 'Source', 'Finding', 'Details', 'Fixed (UTC)'], ...rows].map((r) => r.map(cell).join(separator)).join('\r\n') + '\r\n';
 }
 

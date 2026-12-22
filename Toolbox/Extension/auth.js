@@ -24,7 +24,7 @@ async function redeem(cfg, fields) {
   try {
     const payload = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(j.id_token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0))));
     account = payload.preferred_username || account;
-  } catch { /* the name is only shown in the popup */ }
+  } catch { /* the name is only shown in the panel */ }
   const token = { access: j.access_token, refresh: j.refresh_token || old.refresh, expires: Date.now() + (j.expires_in - 300) * 1000, account };
   await chrome.storage.session.set({ token });
   return token;

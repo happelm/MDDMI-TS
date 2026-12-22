@@ -1,0 +1,37 @@
+---
+layout: default
+title: 'Privacy policy: Tenant Monitor for Microsoft Intune'
+---
+
+# Privacy policy: Tenant Monitor for Microsoft Intune
+
+This policy applies to the Microsoft Edge extension "Tenant Monitor for Microsoft Intune" and to the unpacked version from the Intune monitor builder. The extension is not a Microsoft product.
+
+## What the extension reads
+
+After you sign in, the extension reads Microsoft Graph with your account and with the read permissions that you or your admin granted. Depending on your rules, this includes names of users and devices, group members, policies, apps, assignments, audit log entries, connector and token status, and waiting requests. It never writes to your tenant. It does not read web pages, browsing history or passwords.
+
+## Where the data goes
+
+- The extension talks only to `login.microsoftonline.com` (sign-in) and `graph.microsoft.com` (data). Both belong to Microsoft.
+- The publisher receives nothing. There is no server of the publisher, no analytics, no advertising and no sale or transfer of data to others.
+- The demo mode uses made-up data and sends no requests.
+
+## What is stored
+
+- In the browser profile on your computer: tenant ID, client ID, your rules, the findings, and names and primary users of devices, so that a finding can name a device that was wiped.
+- In memory only, until the browser closes: the sign-in tokens and the name of the signed-in account.
+- A CSV file, only if you export the findings. It contains names of users and devices.
+
+## Your control
+
+- **Sign out** in the settings removes the tokens and stops the checks.
+- **Clear findings and check again** in the settings deletes the stored findings and reads them again. Device names stay, because Graph no longer returns them after a wipe.
+- Removing the extension deletes everything it stored.
+- Deleting the app registration in Microsoft Entra ends its access to the tenant.
+
+## Contact
+
+Questions and requests: [open an issue on GitHub](https://github.com/happelm/MDDMI-TS/issues). Do not post tenant data there.
+
+Last change: 2026-12-22

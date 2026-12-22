@@ -1,23 +1,25 @@
 import { checkAudit, checkGroups, checkAssignments, checkDevices, checkConnectors, checkRequests, connectorRows, mergeFindings, CONNECTORS, NOTIFY, STATES, groupPattern, problems, scopesFor, shortUser } from './engine.js';
 import { getToken, signIn, SignInNeeded } from './auth.js';
+import { demoGraph } from './demo.js';
 
 const ASSIGNMENT_EVERY_MS = 5 * 60 * 1000;
 const CONNECTORS_EVERY_MS = 60 * 60 * 1000;
-const PRESENT_MS = 4 * 60 * 60 * 1000;
 const MAX_GROUPS = 200;
 const local = chrome.storage.local;
 let running = false;
+chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });   // a click on the icon opens and closes the panel
 
-// settings = { tenantId, clientId, paused, presentUntil, notify }; config = rules. Both start with the values that the builder wrote into config.json.
+// settings = { tenantId, clientId, paused, demo, notify }; config = rules. Both start with the values that the builder wrote into config.json.
 let shipped;
 const packaged = async () => (shipped ||= await (await fetch(chrome.runtime.getURL('config.json'))).json());
 async function settings() {
   const s = await local.get(['settings', 'config']), p = await packaged();
   const config = s.config && !problems(s.config).length ? s.config : p.config;
-  return { tenantId: p.tenantId || '', clientId: p.clientId || '', paused: false, presentUntil: 0, notify: config.notify || 'off', ...(s.settings || {}), config };
+  return { tenantId: p.tenantId || '', clientId: p.clientId || '', paused: false, demo: false, notify: config.notify || 'off', ...(s.settings || {}), config };
 }
 
 async function graph(cfg, path, options = {}, retried = false) {
+  if (cfg.demo) return demoGraph(path, options);
   const url = path.startsWith('https://') ? path : 'https://graph.microsoft.com/beta/' + path;
   if (!url.startsWith('https://graph.microsoft.com/')) throw new Error('Unexpected address in a Graph answer.');
   const headers = { Authorization: 'Bearer ' + await getToken(cfg, retried) };
@@ -122,15 +124,12 @@ function note(id, title, message, high) {
 const clearNotes = async () => { for (const id of Object.keys(await chrome.notifications.getAll())) chrome.notifications.clear(id); };
 
 async function showFresh(cfg, all) {
-  const fresh = cfg.notify === 'off' || presenting(cfg) ? [] : all.filter((f) => cfg.notify === 'all' || f.level === 'high');
+  const fresh = cfg.notify === 'off' ? [] : all.filter((f) => cfg.notify === 'all' || f.level === 'high');
   if (fresh.length > 3) {
     const high = fresh.filter((f) => f.level === 'high').length;
     note('summary:' + Date.now(), `${fresh.length} new findings`, (high ? high + ' important. ' : '') + fresh.slice(0, 3).map((f) => f.title).join(' | '), high > 0);
   } else fresh.forEach((f) => note(f.id, f.title, f.text, f.level === 'high'));
 }
-
-// Presentation mode: no notification and no bar in the portal. The number on the icon stays.
-const presenting = (s) => (s.presentUntil || 0) > Date.now();
 
 async function badge() {
   const { findings = [], status = {} } = await local.get(['findings', 'status']);
@@ -144,8 +143,7 @@ async function badge() {
 async function poll(force) {
   if (running) return;
   const cfg = await settings();
-  if (cfg.presentUntil && !presenting(cfg)) await store({ presentUntil: 0 });
-  if (cfg.paused || !cfg.tenantId || !cfg.clientId) return;
+  if (cfg.paused || (!cfg.demo && (!cfg.tenantId || !cfg.clientId))) return;
   const saved = await local.get(['memory', 'findings', 'processed', 'since', 'status', 'lastAssign', 'lastConnect', 'waitUntil', 'baselined']);
   if (saved.waitUntil && saved.waitUntil > Date.now()) return;
   running = true;
@@ -154,11 +152,12 @@ async function poll(force) {
   const memory = { names: {}, creators: {}, devices: {}, ...(saved.memory || {}) };
   const status = { lastTry: now, lastOk: (saved.status || {}).lastOk || '' };
   let { findings = [], processed = [], baselined = [], since } = saved;
+  if (cfg.demo) baselined = config.rules.map((r) => r.id);   // the demo also shows what "Only new findings" would skip
   let lastAssign = saved.lastAssign || 0, lastConnect = saved.lastConnect || 0, waitUntil = 0, devices = null;
   // Sources without an active rule count as checked: their old findings disappear.
   const found = [], errors = [], checked = STATES.filter((t) => !rules(t).length);
   try {
-    await getToken(cfg);
+    if (!cfg.demo) await getToken(cfg);
     const step = async (name, fn) => {
       try { await fn(); } catch (e) {
         if (e instanceof SignInNeeded) throw e;
@@ -212,7 +211,7 @@ async function poll(force) {
   } catch (e) {
     if (e instanceof SignInNeeded) {
       status.signIn = e.message || 'Sign in again.';
-      if (!(saved.status || {}).signIn && cfg.notify !== 'off' && !presenting(cfg)) note('signin', 'The monitor is not signed in', 'Click the extension icon and sign in. Nothing is checked until then.', true);
+      if (!(saved.status || {}).signIn && cfg.notify !== 'off') note('signin', 'The monitor is not signed in', 'Open the monitor and sign in. Nothing is checked until then.', true);
     } else status.error = e.message;
     await local.set({ status });
   } finally { running = false; await badge(); }
@@ -247,14 +246,13 @@ const COMMANDS = {
   },
   async signOut() { await chrome.storage.session.remove('token'); await store({ paused: true }); await local.set({ status: {} }); await badge(); },
   async pause(on) { await store({ paused: !!on }); if (!on) await poll(); },
-  async present(on) { await store({ presentUntil: on ? Date.now() + PRESENT_MS : 0 }); if (on) await clearNotes(); },
   async notify(value) { if (!Object.hasOwn(NOTIFY, value)) throw new Error('Unknown value.'); await store({ notify: value }); if (value === 'off') await clearNotes(); },
   async info() { const { config, ...s } = await settings(); return { ...s, config }; },
   async connect(v) {
     const old = await settings();
-    if (old.tenantId && old.tenantId !== v.tenantId) { await COMMANDS.reset(); await local.remove('memory'); }
+    if (old.demo || (old.tenantId && old.tenantId !== v.tenantId)) { await COMMANDS.reset(); await local.remove('memory'); }
     await chrome.storage.session.remove('token');
-    await store({ tenantId: v.tenantId, clientId: v.clientId, paused: false });
+    await store({ tenantId: v.tenantId, clientId: v.clientId, paused: false, demo: false });
     await COMMANDS.signIn();
   },
   async rules(config) {   // new rule file from the builder, or null for the rules in the package
@@ -267,28 +265,29 @@ const COMMANDS = {
     await setAlarm();
     await poll();
   },
-  async dismiss(id) {
+  async dismiss(ids) {
     const { findings = [] } = await local.get('findings');
-    await local.set({ findings: findings.map((f) => (id === '*' || f.id === id) && f.state === 'open' ? { ...f, state: 'dismissed' } : f) });
+    await local.set({ findings: findings.map((f) => ids.includes(f.id) && f.state === 'open' ? { ...f, state: 'dismissed' } : f) });
     await badge();
   },
-  async sample() {
-    const { findings = [] } = await local.get('findings');
-    const now = new Date().toISOString();
-    const items = [
-      { id: 'sample:1:' + now, level: 'high', title: 'alex wiped KIOSK-01', text: 'Sample. Primary user none.' },
-      { id: 'sample:2:' + now, level: 'normal', title: 'alex changed the assignment of "Win Edge Settings"', text: 'Sample.' }].map((f) => ({ ...f, source: 'sample', state: 'open', time: now, link: '' }));
-    await local.set({ findings: [...items, ...findings] });
-    await showFresh(await settings(), items);
-    await badge();
+  // Demo and tenant never mix: findings and device names are cleared on every change
+  async demo(on) {
+    await COMMANDS.reset();
+    await local.remove('memory');
+    await store({ demo: !!on, paused: false });
+    await setAlarm();
+    await poll(true);
   },
   // Device names and owners stay: Graph no longer returns them after a wipe
-  async reset() { await local.remove(['findings', 'processed', 'since', 'status', 'lastAssign', 'lastConnect', 'waitUntil', 'baselined']); await badge(); }
+  async reset() {
+    while (running) await new Promise((r) => setTimeout(r, 200));   // a running check would write its result afterwards
+    await local.remove(['findings', 'processed', 'since', 'status', 'lastAssign', 'lastConnect', 'waitUntil', 'baselined']);
+    await badge();
+  }
 };
-const PAGE_COMMANDS = ['dismiss'];   // the only command the bar in the portal may send
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
   const fromExtension = (sender.url || '').startsWith(chrome.runtime.getURL(''));
-  if (!m || !Object.hasOwn(COMMANDS, m.cmd) || (!fromExtension && !PAGE_COMMANDS.includes(m.cmd))) return false;
+  if (!m || !Object.hasOwn(COMMANDS, m.cmd) || !fromExtension) return false;
   COMMANDS[m.cmd](m.arg).then((data) => reply({ ok: true, data }), (e) => reply({ ok: false, error: e.message }));
   return true;
 });

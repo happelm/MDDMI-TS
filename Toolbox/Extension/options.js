@@ -15,12 +15,14 @@ async function draw(fields) {
     return li;
   }));
   $('notify').value = s.notify;
+  demo = s.demo;
+  $('demo').textContent = demo ? 'End demo' : 'Show demo data';
   $('scopes').textContent = scopesFor(s.config).join(', ');
 }
 $('notify').append(...Object.entries(NOTIFY).map(([v, t]) => new Option(t, v)));
 $('notify').addEventListener('change', () => run('notify', $('notify').value, 'Saved.'));
 $('name').textContent = document.title = chrome.runtime.getManifest().name;
-$('redirect').textContent = chrome.identity.getRedirectURL();
+$('command').textContent = `.\\New-MonitorApp.ps1 -TenantId <tenant ID> -RedirectUri ${chrome.identity.getRedirectURL()}`;
 $('save').addEventListener('click', () => {
   const v = { tenantId: $('tenantId').value.trim(), clientId: $('clientId').value.trim() };
   if (!GUID.test(v.tenantId) || !GUID.test(v.clientId)) return say('Tenant ID and client ID must be GUIDs.', true);
@@ -36,8 +38,9 @@ $('file').addEventListener('change', async () => {
   try { j = JSON.parse(await f.text()); } catch { return say('The file is not valid JSON.', true); }
   run('rules', j, 'Rules loaded.');
 });
-$('packaged').addEventListener('click', () => run('rules', null, 'The rules of the package are active.'));
-$('sample').addEventListener('click', () => run('sample', undefined, 'Two sample findings created. Reload the Intune admin center to see the bar.'));
+$('packaged').addEventListener('click', () => run('rules', null, 'The built-in rules are active.'));
+let demo = false;
+$('demo').addEventListener('click', () => run('demo', !demo, demo ? 'Demo ended.' : 'Demo data is active. Click the icon of the extension to open the side panel.'));
 $('csv').addEventListener('click', async () => {
   const { findings = [] } = await chrome.storage.local.get('findings');
   // Excel expects a semicolon where the comma is the decimal separator

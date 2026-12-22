@@ -10,18 +10,20 @@ label { display: block; margin: 12px 0; } select { display: block; margin-top: 4
 <h1 id="name"></h1>
 <p class="muted">Reads Microsoft Graph with your account and compares the answer with the rules below. It never changes anything in the tenant.</p>
 <section><h2>Connection</h2>
-<p>Run <code>New-MonitorApp.ps1</code> from the package once per tenant. It prints both IDs. Redirect URI of this extension: <code id="redirect"></code></p>
+<p>Create the app registration once per tenant with <code>New-MonitorApp.ps1</code>. It comes from the <a href="https://happelm.github.io/MDDMI-TS/Toolbox/Builders/intune-monitor-builder.html" target="_blank" rel="noopener">builder</a>, with the permissions of your rules, and prints both IDs:</p>
+<p><code id="command"></code></p>
 <label>Tenant ID<input type="text" id="tenantId" spellcheck="false" autocomplete="off"></label>
 <label>Application (client) ID<input type="text" id="clientId" spellcheck="false" autocomplete="off"></label>
 <div class="row"><button id="save" class="primary">Save and sign in</button><button id="signout">Sign out</button></div>
 </section>
 <section><h2>Rules</h2><ul id="rules"></ul>
 <p class="muted">Permissions these rules need: <span id="scopes"></span></p>
-<p class="muted">To change the rules, build them in the builder and load <code>monitor-rules.json</code> here. New permissions need another run of the script.</p>
-<div class="row"><button id="load">Load rule file</button><button id="packaged">Use the rules of the package</button><input type="file" id="file" accept=".json,application/json" hidden></div>
+<p class="muted">To change the rules, build them in the builder and load <code>monitor-rules.json</code> here. New permissions need another run of the script with <code>-Update</code>.</p>
+<div class="row"><button id="load">Load rule file</button><button id="packaged">Use the built-in rules</button><input type="file" id="file" accept=".json,application/json" hidden></div>
 </section>
 <section><h2>Display</h2><label>Windows notifications<select id="notify"></select></label>
-<p class="muted">The bar in the admin center and the number on the icon show the findings in any case, except "List only".</p></section>
-<section><h2>Findings</h2><div class="row"><button id="sample">Show sample findings</button><button id="csv">Export as CSV</button><button id="reset">Clear findings and check again</button></div></section>
+<p class="muted">The side panel shows all findings in any case. The number on the icon counts the open ones, except "List only".</p></section>
+<section><h2>Findings</h2><p class="muted">The demo runs your rules on made-up data, without a tenant. It replaces the current findings until you end it.</p>
+<div class="row"><button id="demo"></button><button id="csv">Export as CSV</button><button id="reset">Clear findings and check again</button></div></section>
 <div id="msg" role="status"></div>
 </main><script type="module" src="options.js"></script></body></html>

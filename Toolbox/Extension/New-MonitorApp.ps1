@@ -6,13 +6,17 @@
     Draft. Creates one single-tenant app with the redirect URI of the extension (type single-page application) and
     grants the delegated permissions for ONE user only: the account that runs this script.
     Other users get no assignment and no consent, so they can't use the app.
-    The permission list below was written by the builder and matches the rules of this package.
+    The permission list below was written by the builder and matches the rules you built.
     Needs the module Microsoft.Graph.Authentication and an account that may create app registrations and grant
     admin consent (for example Global Administrator). Use a new PowerShell window.
     Undo: delete the app registration.
 
+.PARAMETER RedirectUri
+    The settings of the extension show the right value. The default belongs to the ZIP of the builder.
+
 .PARAMETER Update
-    The app registration already exists: set the permissions of this package on it. Use it after you changed the rules.
+    The app registration already exists: set the permissions of this script on it and add the redirect URI if it is missing.
+    Use it after you changed the rules, or when the extension got another ID (store version instead of an unpacked folder).
 
 .EXAMPLE
     .\New-MonitorApp.ps1 -TenantId <tenant ID>
@@ -64,7 +68,8 @@ $required = @(@{ resourceAppId = $graphAppId; resourceAccess = @($access) })
 
 if ($Update) {
     $app = $existing[0]
-    Send-Graph PATCH "applications/$($app.id)" @{ requiredResourceAccess = $required } | Out-Null
+    $uris = @(@($app.spa.redirectUris) + $RedirectUri | Where-Object { $_ } | Select-Object -Unique)
+    Send-Graph PATCH "applications/$($app.id)" @{ requiredResourceAccess = $required; spa = @{ redirectUris = $uris } } | Out-Null
     $sp = @((Send-Graph GET ('servicePrincipals?$filter=' + [uri]::EscapeDataString("appId eq '$($app.appId)'"))).value)[0]
     if (-not $sp) { throw 'The enterprise application is missing. Delete the app registration and run the script without -Update.' }
 }

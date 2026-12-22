@@ -1,15 +1,29 @@
 {
   "manifest_version": 3,
   "name": "Intune Monitor",
-  "version": "0.3.1",
-  "description": "Checks Microsoft Intune with your own rules and reports findings in the browser. Read only.",
+  "version": "0.4.0",
+  "description": "Checks Microsoft Intune with your own rules and lists the findings in the side panel. Read only.",
   "minimum_chrome_version": "120",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAsFmqPJ5AbfnoDzBHHgk+1SJfCvwvD2TFLVOZFl732iYsc6KDc80FqZ4zciODUK32SPooQMIOVMSYJRaboJ+0QBvEPuvYPxZtyfBX5gnaKeZItoA2s18bb1+NqplAyzpQo7oxIQWWXHAeqoK4eldQLOvmso1CJyc6ay+V/IhlkCXinnoP7Tzk37RxFoPSnMr6bR8L6Axer28//AbqBKpTxPRY/RqWPD/crave7sMHSSzzX26EdQp3k9mzcqd3vMCZ+CGg/i5CAvN+n/K9OJLpD6SvVMuToDKIfSbyel1Voe5OXxCaXFrgi4u795zKbqsGG4ozHqipTh0uU7FxGHI1UQIDAQAB",
-  "permissions": ["alarms", "notifications", "identity", "storage"],
+  "permissions": ["alarms", "notifications", "identity", "storage", "sidePanel"],
   "host_permissions": ["https://graph.microsoft.com/*", "https://login.microsoftonline.com/*"],
-  "background": { "service_worker": "background.js", "type": "module" },
-  "action": { "default_popup": "popup.html" },
-  "options_ui": { "page": "options.html", "open_in_tab": true },
-  "content_scripts": [{ "matches": ["https://intune.microsoft.com/*"], "js": ["content.js"], "run_at": "document_idle" }],
-  "icons": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" }
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "Open or close the monitor"
+  },
+  "side_panel": {
+    "default_path": "panel.html"
+  },
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  },
+  "icons": {
+    "16": "icons/16.png",
+    "48": "icons/48.png",
+    "128": "icons/128.png"
+  }
 }

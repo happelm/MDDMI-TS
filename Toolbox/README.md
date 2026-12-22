@@ -30,7 +30,7 @@ Web pages in the lab guide that generate something for you – they sign in nowh
 | Page | Purpose |
 |---|---|
 | [Sensor builder](https://happelm.github.io/MDDMI-TS/Toolbox/Builders/sensor-builder.html) | Pick checks and limits; builds your own detection script for a sensor (remediation package without remediation script), like `Detect-IntuneClientHealth.ps1`. |
-| [Intune monitor builder](https://happelm.github.io/MDDMI-TS/Toolbox/Builders/intune-monitor-builder.html) | Pick rules (audit log, assignments, device state, group members, connectors and tokens, waiting approvals, service health); builds a browser extension for Edge and Chrome with these rules, plus `New-MonitorApp.ps1` for the app registration with only the permissions the rules need. The files come from the `Extension` folder. Draft. |
+| [Intune monitor builder](https://happelm.github.io/MDDMI-TS/Toolbox/Builders/intune-monitor-builder.html) | Pick rules (audit log, assignments, device state, group members, connectors and tokens, waiting approvals, service health); builds a browser extension for Edge and Chrome with these rules that lists matches in the side panel, plus `New-MonitorApp.ps1` for the app registration with only the permissions the rules need. The files come from the `Extension` folder. Draft. |
 
 ## Tools
 

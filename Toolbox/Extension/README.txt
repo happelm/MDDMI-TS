@@ -4,7 +4,8 @@ Install
 1. Extract the ZIP to a folder that stays there. The browser runs the extension from it.
 2. Edge: open edge://extensions (Chrome: chrome://extensions) and turn on Developer mode.
 3. Select "Load unpacked" and choose the folder with manifest.json. The settings open.
-   "Show sample findings" works without a tenant.
+4. Pin the icon to the toolbar. A click opens and closes the side panel.
+   "Try it with demo data" in the panel works without a tenant.
 
 Connect
 1. In a new PowerShell window: .\New-MonitorApp.ps1 -TenantId <tenant ID>
@@ -17,13 +18,10 @@ than before, run New-MonitorApp.ps1 of the new package with -Update first.
 
 Update the extension
 Extract the new package over the old folder and select Reload on the extensions page. IDs and findings stay.
-A rule file loaded in the settings stays active until you select "Use the rules of the package".
+A rule file loaded in the settings stays active until you select "Use the built-in rules".
 
 Windows notifications
 Off by default. The settings of the extension have a switch: off, important only, important and normal.
-
-Presentation mode (in the popup)
-No notifications and no bar in the admin center for 4 hours, only the number on the icon. For a shared screen.
 
 Limits
 - The browser must be running. After a restart or after 24 hours the extension signs in silently if it can;

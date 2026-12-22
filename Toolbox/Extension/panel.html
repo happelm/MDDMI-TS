@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Intune monitor</title><link rel="stylesheet" href="ui.css">
+<style>
+body { min-width: 280px; padding: 0 16px 24px; font-size: 14px; }
+header { position: sticky; top: 0; background: var(--bg); padding: 14px 0 10px; border-bottom: 1px solid var(--line); z-index: 1; }
+.top { display: flex; gap: 4px; align-items: center; } h1 { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plain { border-color: transparent; padding: 4px 8px; } #status { font-size: 12px; margin-top: 2px; }
+#start { margin-top: 20px; } #start div { display: flex; gap: 8px; flex-wrap: wrap; }
+#filter { width: 100%; margin-top: 10px; font: inherit; padding: 5px 9px; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; }
+section, details { margin-top: 18px; } h2, summary { font-size: 13px; font-weight: 600; margin: 0; color: var(--muted); } summary { cursor: pointer; }
+.sec { display: flex; align-items: center; } .sec h2 { flex: 1; } .sec button, li button { border: 0; padding: 2px 6px; font-size: 12px; }
+ul { list-style: none; margin: 4px 0 0; padding: 0; } li { display: grid; grid-template-columns: 48px 1fr auto; padding: 8px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+time { color: var(--muted); font-size: 12px; padding-top: 2px; } .t { font-weight: 600; } #high h2 { color: var(--high); } .t a { color: inherit; text-decoration-color: var(--muted); text-underline-offset: 3px; } .d { color: var(--muted); font-size: 13px; }
+li button { align-self: start; font-size: 16px; line-height: 1; color: var(--muted); padding: 4px 6px; } details .t { font-weight: 400; } #none { margin-top: 24px; }
+</style></head>
+<body>
+<header>
+  <div class="top"><h1 id="name"></h1><button id="check" class="plain">Check now</button><button id="pause" class="plain">Pause</button><button id="settings" class="plain">Settings</button></div>
+  <div id="status" role="status"></div>
+  <input type="search" id="filter" placeholder="Filter by user, device or object" aria-label="Filter by user, device or object">
+</header>
+<div id="start" hidden><p id="startText"></p><div><button id="signin" class="primary">Sign in</button><button id="setup" class="primary">Set up</button><button id="demo">Try it with demo data</button><button id="endDemo">End demo</button></div></div>
+<p id="none" class="muted" hidden></p>
+<section id="high" hidden><div class="sec"><h2></h2><button>Dismiss all</button></div><ul></ul></section>
+<section id="normal" hidden><div class="sec"><h2></h2><button>Dismiss all</button></div><ul></ul></section>
+<details id="quiet" hidden><summary></summary><ul></ul></details>
+<details id="done" hidden><summary></summary><ul></ul></details>
+<script src="panel.js"></script>
+</body></html>

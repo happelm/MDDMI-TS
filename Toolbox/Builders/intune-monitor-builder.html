@@ -32,7 +32,7 @@ title: 'Intune monitor builder'
 <h1>Intune monitor builder</h1>
 
 <p>Builds a browser extension for Edge and Chrome that watches your tenant with your own rules. Every few minutes it reads Microsoft Graph with your account
-and reports a match as a bar in the Intune admin center and as a number on the toolbar icon, and if you want as a Windows notification. It only reads.
+and lists the matches in the side panel, next to the Intune admin center. The toolbar icon shows their number. Windows notifications are optional. It only reads.
 This page signs in nowhere and sends nothing: everything stays in your browser.</p>
 
 <div class="imb" id="imb">
@@ -78,15 +78,15 @@ This page signs in nowhere and sends nothing: everything stays in your browser.<
     <div><label for="tenantId">Tenant ID <span class="hint">optional, can be entered later</span></label><input type="text" id="tenantId" spellcheck="false" autocomplete="off"></div>
     <div><label for="clientId">Client ID <span class="hint">optional, if the app registration exists</span></label><input type="text" id="clientId" spellcheck="false" autocomplete="off"></div>
   </div>
-  <div class="actions"><button type="button" class="primary" id="zip">Download extension (ZIP)</button><button type="button" id="json">Download monitor-rules.json</button><span id="done" class="hint" role="status"></span></div>
+  <div class="actions"><button type="button" class="primary" id="zip">Download extension (ZIP)</button><button type="button" id="json">Download monitor-rules.json</button><button type="button" id="ps1">Download New-MonitorApp.ps1</button><span id="done" class="hint" role="status"></span></div>
   <ol>
     <li>Extract the ZIP to a folder that stays there.</li>
     <li>Open <code>edge://extensions</code> (Chrome: <code>chrome://extensions</code>), turn on <strong>Developer mode</strong>, select <strong>Load unpacked</strong> and choose the folder.
-      <strong>Show sample findings</strong> in the settings works without a tenant.</li>
+      Pin the icon to the toolbar: a click opens and closes the side panel. <strong>Try it with demo data</strong> works without a tenant.</li>
     <li>New PowerShell window: <code>.\New-MonitorApp.ps1 -TenantId &lt;tenant ID&gt;</code>. It creates one app registration with the permissions above, for your account only.</li>
     <li>Enter tenant ID and client ID in the settings of the extension, then <strong>Save and sign in</strong>.</li>
   </ol>
-  <p class="hint">Changed rules: load the new <code>monitor-rules.json</code> in the settings of the extension. If the permissions changed too, run the script of the new package with <code>-Update</code> first.
+  <p class="hint">Changed rules: load the new <code>monitor-rules.json</code> in the settings of the extension. If the permissions changed too, download the script again and run it with <code>-Update</code> first.
     Limits: the browser must be running, the Intune audit log can lag by a few minutes, assignments are checked every 5 minutes, connectors every hour.
     For alerts while no browser runs, use a service such as Azure Monitor.
     Sources: <a href="https://learn.microsoft.com/graph/api/intune-auditing-auditevent-list">List auditEvents</a>,
@@ -98,7 +98,7 @@ This page signs in nowhere and sends nothing: everything stays in your browser.<
 <script>
 (async () => {
   const $ = (id) => document.getElementById(id);
-  const TEXT_FILES = ['manifest.json', 'config.json', 'engine.js', 'auth.js', 'background.js', 'content.js', 'popup.html', 'popup.js', 'options.html', 'options.js', 'ui.css', 'New-MonitorApp.ps1', 'README.txt'];
+  const TEXT_FILES = ['manifest.json', 'config.json', 'engine.js', 'auth.js', 'background.js', 'demo.js', 'panel.html', 'panel.js', 'options.html', 'options.js', 'ui.css', 'New-MonitorApp.ps1', 'README.txt'];
   const ICONS = ['icons/16.png', 'icons/48.png', 'icons/128.png'];
   const BASE = '../Extension/';
   const read = async (name) => {
@@ -113,7 +113,7 @@ This page signs in nowhere and sends nothing: everything stays in your browser.<
     await Promise.all([...TEXT_FILES, ...ICONS].map(async (n) => { files[n] = await read(n); }));
     const url = URL.createObjectURL(new Blob([files['engine.js']], { type: 'text/javascript' }));
     E = await import(url);
-  } catch (e) { $('errors').innerHTML = '<li></li>'; $('errors').firstChild.textContent = 'The extension files could not be loaded. ' + e.message; $('zip').disabled = $('json').disabled = true; return; }
+  } catch (e) { $('errors').innerHTML = '<li></li>'; $('errors').firstChild.textContent = 'The extension files could not be loaded. ' + e.message; $('zip').disabled = $('json').disabled = $('ps1').disabled = true; return; }
 
 const TEMPLATES = {
   admin: { name: 'Intune Monitor', interval: 5, lookbackHours: 4, prefixes: '', ignoreActors: '', notify: 'off', rules: [
@@ -204,7 +204,7 @@ for (const t of Object.values(TEMPLATES)) t.rules = t.rules.map((r, i) => ({ id:
     const button = (text, label, fn, disabled) => { const b = el('button', { type: 'button', disabled: !!disabled }, text); b.setAttribute('aria-label', `${label} rule ${i + 1}`); b.addEventListener('click', () => { fn(); draw(); }); return b; };
     const box = el('div', {}, el('div', { className: 'm-head' }, el('label', {}, on, el('span', {}, `${i + 1}. ${KIND[r.type]}: `, el('span', { className: 'hint m-text' }))),
       button('Copy', 'Copy', () => config.rules.splice(i + 1, 0, { ...copy(r), id: newId() })), button('Remove', 'Remove', () => config.rules.splice(i, 1))),
-      ...FORMS[r.type](r), row(field('Report as', select(r, 'level', { high: 'Important (red, on top)', normal: 'Normal', quiet: 'List only (behind the icon, not in the bar)' })), field('Your note', input(r, 'note', 'e.g. what to do'), 'optional')));
+      ...FORMS[r.type](r), row(field('Report as', select(r, 'level', { high: 'Important (red, on top)', normal: 'Normal', quiet: 'List only (collapsed, not counted on the icon)' })), field('Your note', input(r, 'note', 'e.g. what to do'), 'optional')));
     if (r.type !== 'audit') box.append(check(r, 'onlyNew', 'Only new findings: skip what exists at the first check'));
     return box;
   }
@@ -261,7 +261,7 @@ for (const t of Object.values(TEMPLATES)) t.rules = t.rules.map((r, i) => ({ id:
     config.rules.forEach((r, i) => { const c = $('rules').children[i]; c.className = `m-rule ${r.level}${r.on ? '' : ' off'}`; c.querySelector('.m-text').textContent = E.describe(r); });
     const p = E.problems(config);
     $('errors').replaceChildren(...p.map((t) => el('li', {}, t)));
-    $('zip').disabled = $('json').disabled = p.length > 0;
+    $('zip').disabled = $('json').disabled = $('ps1').disabled = p.length > 0;
     const s = E.scopesFor(config);
     $('scopes').replaceChildren(...(s.length ? s.flatMap((x, i) => [i ? ', ' : '', el('code', {}, x)]) : ['none']));
     $('preview').replaceChildren(...samples().map((x) => {
@@ -294,13 +294,15 @@ for (const t of Object.values(TEMPLATES)) t.rules = t.rules.map((r, i) => ({ id:
   const save = (blob, name) => { const a = el('a', { href: URL.createObjectURL(blob), download: name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000); $('done').textContent = name + ' saved.'; };
   const GUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
+  const script = () => new TextEncoder().encode(new TextDecoder().decode(files['New-MonitorApp.ps1']).replace('# SCOPES', E.scopesFor(config).map((s) => `'${s}',`).join('\n    ')));
+  $('ps1').addEventListener('click', () => save(new Blob([script()], { type: 'text/plain' }), 'New-MonitorApp.ps1'));
   $('zip').addEventListener('click', () => {
     const ids = { tenantId: $('tenantId').value.trim(), clientId: $('clientId').value.trim() };
     if (Object.values(ids).some((v) => v && !GUID.test(v))) { $('done').textContent = 'Tenant ID and client ID must be GUIDs, or empty.'; return; }
     const text = (n) => new TextDecoder().decode(files[n]), bytes = (s) => new TextEncoder().encode(s), out = { ...files };
     out['manifest.json'] = bytes(JSON.stringify({ ...JSON.parse(text('manifest.json')), name: config.name.trim() }, null, 2));
     out['config.json'] = bytes(JSON.stringify({ ...ids, config }, null, 2));
-    out['New-MonitorApp.ps1'] = bytes(text('New-MonitorApp.ps1').replace('# SCOPES', E.scopesFor(config).map((s) => `'${s}',`).join('\n    ')));
+    out['New-MonitorApp.ps1'] = script();
     const folder = (config.name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'intune-monitor');
     save(zip(Object.entries(out).map(([n, d]) => [folder + '/' + n, d])), folder + '.zip');
   });
