@@ -85,6 +85,8 @@
       <ul>
         {% assign snb = site.pages | where_exp: "p", "p.path == 'Toolbox/Builders/sensor-builder.html'" | first %}
         {% if snb %}<li><a href="{{ snb.url | relative_url }}"{% if snb.url == page.url %} class="active"{% endif %}>Sensor builder</a></li>{% endif %}
+        {% assign imb = site.pages | where_exp: "p", "p.path == 'Toolbox/Builders/intune-monitor-builder.html'" | first %}
+        {% if imb %}<li><a href="{{ imb.url | relative_url }}"{% if imb.url == page.url %} class="active"{% endif %}>Intune monitor builder</a></li>{% endif %}
       </ul>
       <h4>Tools</h4>
       <ul>

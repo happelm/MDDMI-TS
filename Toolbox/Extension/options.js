@@ -1,0 +1,40 @@
+import { describe, scopesFor, LEVELS } from './engine.js';
+const $ = (id) => document.getElementById(id);
+const GUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+const say = (text, bad) => { $('msg').textContent = text; $('msg').className = bad ? 'error' : 'muted'; };
+const ask = async (cmd, arg) => { const r = await chrome.runtime.sendMessage({ cmd, arg }); if (!r.ok) throw new Error(r.error); return r.data; };
+const run = async (cmd, arg, done) => { try { await ask(cmd, arg); say(done); await draw(); } catch (e) { say(e.message, true); } };
+
+async function draw(fields) {
+  const s = await ask('info');
+  if (fields) { $('tenantId').value = s.tenantId; $('clientId').value = s.clientId; }
+  $('rules').replaceChildren(...s.config.rules.map((r) => {
+    const li = document.createElement('li');
+    li.className = r.on ? '' : 'off';
+    li.textContent = `${describe(r)} ${r.on ? LEVELS[r.level] : 'Off'}.`;
+    return li;
+  }));
+  $('scopes').textContent = scopesFor(s.config).join(', ');
+}
+$('name').textContent = document.title = chrome.runtime.getManifest().name;
+$('redirect').textContent = chrome.identity.getRedirectURL();
+$('save').addEventListener('click', () => {
+  const v = { tenantId: $('tenantId').value.trim(), clientId: $('clientId').value.trim() };
+  if (!GUID.test(v.tenantId) || !GUID.test(v.clientId)) return say('Tenant ID and client ID must be GUIDs.', true);
+  say('Saved. Signing in…');
+  run('connect', v, 'Saved. The monitor is running.');
+});
+$('load').addEventListener('click', () => $('file').click());
+$('file').addEventListener('change', async () => {
+  const f = $('file').files[0];
+  $('file').value = '';
+  if (!f) return;
+  let j;
+  try { j = JSON.parse(await f.text()); } catch { return say('The file is not valid JSON.', true); }
+  run('rules', j, 'Rules loaded.');
+});
+$('packaged').addEventListener('click', () => run('rules', null, 'The rules of the package are active.'));
+$('sample').addEventListener('click', () => run('sample', undefined, 'Two sample findings created. Reload the Intune admin center to see the bar.'));
+$('signout').addEventListener('click', () => run('signOut', undefined, 'Signed out and paused.'));
+$('reset').addEventListener('click', () => run('reset', undefined, 'Findings and memory cleared.'));
+draw(true).catch((e) => say(e.message, true));

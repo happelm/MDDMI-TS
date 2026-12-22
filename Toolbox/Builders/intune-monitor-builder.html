@@ -1,0 +1,298 @@
+---
+layout: default
+title: 'Intune monitor builder'
+---
+
+{% raw %}
+<style>
+  .imb fieldset { border: 1px solid #d0d7de; border-radius: 6px; padding: 12px 16px 16px; margin: 0 0 20px; min-width: 0; }
+  .imb legend { font-weight: 600; padding: 0 6px; }
+  .imb label { display: block; font-weight: 600; font-size: 14px; margin: 10px 0 4px; }
+  .imb .hint { font-weight: 400; color: #57606a; font-size: 13px; }
+  .imb input[type=text], .imb input[type=number], .imb select { width: 100%; box-sizing: border-box; font: inherit; font-size: 14px;
+    padding: 5px 8px; border: 1px solid #d0d7de; border-radius: 6px; background: #fff; color: #1f2328; }
+  .imb .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 0 16px; align-items: end; }
+  .imb button { font: inherit; font-size: 14px; padding: 5px 14px; border: 1px solid #d0d7de; border-radius: 6px; background: #f6f8fa; color: #1f2328; cursor: pointer; }
+  .imb button.primary { background: #0078d4; border-color: #0078d4; color: #fff; }
+  .imb button:hover { filter: brightness(0.96); } .imb button:disabled { opacity: .5; cursor: default; }
+  .imb .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; align-items: center; }
+  .imb .errors { color: #cf222e; font-size: 14px; margin: 8px 0; padding-left: 20px; }
+  .imb .m-rule { border: 1px solid #d0d7de; border-left: 4px solid #0078d4; border-radius: 6px; padding: 10px 12px 12px; margin: 12px 0; }
+  .imb .m-rule.high { border-left-color: #b10e1c; } .imb .m-rule.quiet { border-left-color: #8c959f; } .imb .m-rule.off { opacity: .6; }
+  .imb .m-head { display: flex; gap: 8px; align-items: flex-start; flex-wrap: wrap; }
+  .imb .m-head label { flex: 1 1 260px; margin: 0; display: flex; gap: 8px; align-items: baseline; }
+  .imb .m-head button { padding: 2px 10px; font-size: 13px; }
+  .imb .picks { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 2px 0; }
+  .imb .picks label { font-weight: 400; margin: 0; display: inline-flex; gap: 6px; align-items: center; }
+  .imb .picks b { flex-basis: 100%; font-size: 12px; font-weight: 600; color: #57606a; margin-top: 4px; }
+  .imb table { width: 100%; display: table; font-size: 14px; } .imb td:last-child { white-space: nowrap; }
+  .imb .lv { font-weight: 600; } .imb .lv.high { color: #b10e1c; } .imb .lv.normal { color: #0969da; } .imb .lv.quiet, .imb .lv.none { color: #57606a; font-weight: 400; }
+</style>
+
+<h1>Intune monitor builder</h1>
+
+<p>Builds a browser extension for Edge and Chrome that watches your tenant with your own rules. Every few minutes it reads Microsoft Graph with your account
+and reports a match as a notification, as a number on the toolbar icon and as a bar in the Intune admin center. It only reads.
+This page signs in nowhere and sends nothing: everything stays in your browser.</p>
+
+<div class="imb" id="imb">
+
+<fieldset>
+  <legend>1. Basics</legend>
+  <p style="font-weight:600;font-size:14px;margin:4px 0">Start with</p>
+  <div class="actions" style="margin-top:0"><button type="button" data-tpl="admin">Production tenant</button><button type="button" data-tpl="training">Training tenant</button><button type="button" data-tpl="empty">Empty</button>
+    <button type="button" id="open">Open monitor-rules.json</button><input type="file" id="file" accept=".json,application/json" hidden></div>
+  <div class="row">
+    <div><label for="name">Name of the extension</label><input type="text" id="name" maxlength="45"></div>
+    <div><label for="interval">Check every</label><select id="interval"><option value="1">1 minute</option><option value="5">5 minutes</option><option value="15">15 minutes</option><option value="60">1 hour</option></select></div>
+    <div><label for="lookbackHours">First check looks back</label><select id="lookbackHours"><option value="1">1 hour</option><option value="4">4 hours</option><option value="24">1 day</option><option value="72">3 days</option></select></div>
+  </div>
+  <div class="row">
+    <div><label for="ignoreActors">Ignore these accounts <span class="hint">audit log only, e.g. svc-*, admin@*</span></label><input type="text" id="ignoreActors" spellcheck="false"></div>
+    <div><label for="prefixes">Numbered users <span class="hint">prefixes, e.g. student for student1, student2</span></label><input type="text" id="prefixes" spellcheck="false"></div>
+  </div>
+  <p class="hint">Text fields take several values separated by commas. <code>*</code> stands for any text, case is ignored. Numbered users are for training and pilot tenants:
+    the extension compares the number of the account with the number of the device's primary user, the group or the object name.</p>
+</fieldset>
+
+<fieldset>
+  <legend>2. Rules</legend>
+  <div id="rules"></div>
+  <div class="actions"><button type="button" data-add="audit">Add audit log rule</button><button type="button" data-add="assignment">Add assignment rule</button>
+    <button type="button" data-add="device">Add device rule</button><button type="button" data-add="group">Add group rule</button></div>
+</fieldset>
+
+<fieldset>
+  <legend>3. Preview</legend>
+  <p class="hint">The rules run against made-up examples, with the same code the extension uses.</p>
+  <table><thead><tr><th>Example</th><th>Result</th></tr></thead><tbody id="preview"></tbody></table>
+</fieldset>
+
+<fieldset>
+  <legend>4. Download</legend>
+  <ul class="errors" id="errors"></ul>
+  <p>Permissions for these rules (delegated, read only): <span id="scopes"></span></p>
+  <div class="row">
+    <div><label for="tenantId">Tenant ID <span class="hint">optional, can be entered later</span></label><input type="text" id="tenantId" spellcheck="false" autocomplete="off"></div>
+    <div><label for="clientId">Client ID <span class="hint">optional, if the app registration exists</span></label><input type="text" id="clientId" spellcheck="false" autocomplete="off"></div>
+  </div>
+  <div class="actions"><button type="button" class="primary" id="zip">Download extension (ZIP)</button><button type="button" id="json">Download monitor-rules.json</button><span id="done" class="hint" role="status"></span></div>
+  <ol>
+    <li>Extract the ZIP to a folder that stays there.</li>
+    <li>Open <code>edge://extensions</code> (Chrome: <code>chrome://extensions</code>), turn on <strong>Developer mode</strong>, select <strong>Load unpacked</strong> and choose the folder.
+      <strong>Show sample findings</strong> in the settings works without a tenant.</li>
+    <li>New PowerShell window: <code>.\New-MonitorApp.ps1 -TenantId &lt;tenant ID&gt;</code>. It creates one app registration with the permissions above, for your account only.</li>
+    <li>Enter tenant ID and client ID in the settings of the extension, then <strong>Save and sign in</strong>.</li>
+  </ol>
+  <p class="hint">Changed rules: load the new <code>monitor-rules.json</code> in the settings of the extension. If the permissions changed too, run the script of the new package with <code>-Update</code> first.
+    Limits: the browser must be running, the Intune audit log can lag by a few minutes, assignments are checked every 5 minutes.
+    Sources: <a href="https://learn.microsoft.com/graph/api/intune-auditing-auditevent-list">List auditEvents</a>,
+    <a href="https://learn.microsoft.com/microsoft-edge/extensions/getting-started/extension-sideloading">Sideload an extension in Edge</a>,
+    <a href="https://learn.microsoft.com/entra/identity-platform/v2-oauth2-auth-code-flow">Authorization code flow</a>.</p>
+</fieldset>
+</div>
+
+<script>
+(async () => {
+  const $ = (id) => document.getElementById(id);
+  const TEXT_FILES = ['manifest.json', 'config.json', 'engine.js', 'auth.js', 'background.js', 'content.js', 'popup.html', 'popup.js', 'options.html', 'options.js', 'ui.css', 'New-MonitorApp.ps1', 'README.txt'];
+  const ICONS = ['icons/16.png', 'icons/48.png', 'icons/128.png'];
+  const BASE = '../Extension/';
+  const read = async (name) => {
+    if (window.MONITOR_FILES) return Uint8Array.from(atob(window.MONITOR_FILES[name]), (c) => c.charCodeAt(0));
+    const r = await fetch(BASE + name);
+    if (!r.ok) throw new Error(name + ': HTTP ' + r.status);
+    return new Uint8Array(await r.arrayBuffer());
+  };
+  const files = {};
+  let E;
+  try {
+    await Promise.all([...TEXT_FILES, ...ICONS].map(async (n) => { files[n] = await read(n); }));
+    const url = URL.createObjectURL(new Blob([files['engine.js']], { type: 'text/javascript' }));
+    E = await import(url);
+  } catch (e) { $('errors').innerHTML = '<li></li>'; $('errors').firstChild.textContent = 'The extension files could not be loaded. ' + e.message; $('zip').disabled = $('json').disabled = true; return; }
+
+  const TEMPLATES = {
+    admin: { name: 'Intune Monitor', interval: 5, lookbackHours: 4, prefixes: '', ignoreActors: '', rules: [
+      { type: 'audit', actions: ['wipe', 'retire', 'deleteDevice'], actor: 'any', object: 'any', level: 'high' },
+      { type: 'audit', actions: ['deletePolicy', 'deleteApp', 'deleteScript'], actor: 'any', object: 'any', level: 'high' },
+      { type: 'audit', actions: ['roles', 'approval'], actor: 'any', object: 'any', level: 'high' },
+      { type: 'audit', actions: ['changePolicy', 'assignment'], actor: 'any', object: 'any', level: 'quiet' },
+      { type: 'assignment', objects: ['policy', 'ring', 'compliance', 'app'], owner: 'any', targets: ['allDevices', 'allUsers'], level: 'normal', onlyNew: true },
+      { type: 'device', condition: 'noncompliant', platforms: ['Windows'], names: '*', level: 'normal', onlyNew: true }] },
+    training: { name: 'Class Monitor', interval: 1, lookbackHours: 4, prefixes: 'etc, student', ignoreActors: '', rules: [
+      { type: 'audit', actions: ['wipe', 'retire', 'deleteDevice', 'freshStart'], actor: 'numbered', object: 'foreign', level: 'high' },
+      { type: 'audit', actions: ['wipe', 'retire', 'deleteDevice', 'freshStart'], actor: 'numbered', object: 'any', level: 'quiet' },
+      { type: 'audit', actions: ['changePolicy', 'deletePolicy', 'changeApp', 'deleteApp', 'changeScript', 'deleteScript', 'assignment'], actor: 'numbered', object: 'foreign', level: 'high' },
+      { type: 'group', groups: 'Student{N}Devices', condition: 'number', author: true, level: 'high' },
+      { type: 'assignment', objects: ['policy', 'ring', 'compliance', 'app'], owner: 'numbered', targets: ['allDevices', 'allUsers', 'foreign'], level: 'high' }] },
+    empty: { name: 'Intune Monitor', interval: 5, lookbackHours: 4, prefixes: '', ignoreActors: '', rules: [] }
+  };
+  for (const t of Object.values(TEMPLATES)) t.rules = t.rules.map((r, i) => ({ id: 'r' + (i + 1), on: true, note: '', ...r }));
+
+  const DEFAULTS = {
+    audit: { actions: ['wipe'], actor: 'any', actorValue: '', object: 'any', objectValue: '' },
+    assignment: { objects: ['policy'], owner: 'any', ownerValue: '', targets: ['allDevices'], targetValue: '', onlyNew: true },
+    device: { condition: 'noncompliant', value: '', platforms: ['Windows'], names: '*', onlyNew: true },
+    group: { groups: '', condition: 'named', value: '', author: false, onlyNew: false } };
+  const KEY = 'intune-monitor-builder';
+  const copy = (o) => JSON.parse(JSON.stringify(o));
+  const full = (r) => ({ on: true, note: '', level: 'normal', ...copy(DEFAULTS[r.type] || {}), ...r });
+  const load = (c) => ({ ...copy(TEMPLATES.empty), ...copy(c), rules: c.rules.map(full) });
+  let config = load(TEMPLATES.admin);
+  try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && Array.isArray(s.rules)) config = load(s); } catch { /* start with the template */ }
+
+  const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+  let nextId = 0;
+  const field = (label, control, hint) => { control.id = 'f' + (++nextId); const l = el('label', { htmlFor: control.id }, label + ' '); if (hint) l.append(el('span', { className: 'hint' }, hint)); return el('div', {}, l, control); };
+  // structure = true: other fields appear or disappear, so the card is drawn again
+  const select = (o, key, options, structure) => { const s = el('select'); for (const [v, t] of Object.entries(options)) s.append(el('option', { value: v }, t)); s.value = o[key]; s.addEventListener('change', () => { o[key] = s.value; structure ? draw() : update(); }); return s; };
+  const input = (o, key, placeholder, type = 'text') => { const i = el('input', { type, value: o[key] ?? '', placeholder: placeholder || '', spellcheck: false }); i.addEventListener('input', () => { o[key] = i.value; update(); }); return i; };
+  const picks = (title, o, key, options, structure) => {
+    const box = el('div', { className: 'picks' });
+    box.setAttribute('role', 'group'); box.setAttribute('aria-label', title);
+    let group = '';
+    for (const [v, t] of Object.entries(options)) {
+      if (t.group && t.group !== group) box.append(el('b', {}, group = t.group));
+      const c = el('input', { type: 'checkbox', checked: o[key].includes(v) });
+      c.addEventListener('change', () => { o[key] = Object.keys(options).filter((k) => (k === v ? c.checked : o[key].includes(k))); structure ? draw() : update(); });
+      box.append(el('label', {}, c, t.label || t));
+    }
+    return el('div', {}, el('label', {}, title), box);
+  };
+  const check = (o, key, text) => { const c = el('input', { type: 'checkbox', checked: !!o[key] }); c.addEventListener('change', () => { o[key] = c.checked; update(); }); return el('div', { className: 'picks', style: 'margin-top:10px' }, el('label', {}, c, text)); };
+  const row = (...kids) => el('div', { className: 'row' }, ...kids.filter(Boolean));
+
+  const FORMS = {
+    audit: (r) => [picks('Action', r, 'actions', E.ACTIONS), row(
+      field('Who', select(r, 'actor', { any: 'anyone', numbered: 'a numbered user', named: 'these accounts', notNamed: 'anyone except' }, true)),
+      /named/i.test(r.actor) && field('Accounts', input(r, 'actorValue', 'admin@*, svc-*'), 'user principal name'),
+      field('On what', select(r, 'object', { any: 'anything', named: 'objects or devices named', foreign: 'something of another user (number)', unnumbered: 'an object without a number' }, true)),
+      r.object === 'named' && field('Names', input(r, 'objectValue', 'KIOSK-*, Win Baseline*')))],
+    assignment: (r) => [picks('Object', r, 'objects', E.OBJECTS), picks('Assigned to', r, 'targets', E.TARGETS, true), row(
+      field('Which objects', select(r, 'owner', { any: 'all', named: 'objects named', numbered: 'objects of numbered users' }, true)),
+      r.owner === 'named' && field('Object names', input(r, 'ownerValue', 'TEST-*')),
+      r.targets.includes('group') && field('Group names', input(r, 'targetValue', 'All Company*')))],
+    device: (r) => [(r.value = E.CONDITIONS[r.condition].unit ? r.value || String(E.CONDITIONS[r.condition].value) : '', row(
+      field('The device', select(r, 'condition', Object.fromEntries(Object.entries(E.CONDITIONS).map(([k, c]) => [k, c.label])), true)),
+      E.CONDITIONS[r.condition].unit && field('Limit', input(r, 'value', '', 'number'), E.CONDITIONS[r.condition].unit),
+      field('Device names', input(r, 'names', '*')))), picks('Platform', r, 'platforms', Object.fromEntries(E.PLATFORMS.map((p) => [p, p])))],
+    group: (r) => [row(
+      field('Group name', input(r, 'groups', 'Kiosk*'), '{N} = number, e.g. Student{N}Devices'),
+      field('Report a device that', select(r, 'condition', { named: 'is named', notNamed: 'is not named', notManaged: 'is not in Intune', number: 'belongs to a user with another number' }, true)),
+      /named/i.test(r.condition) && field('Device names', input(r, 'value', 'KIOSK-*'))), check(r, 'author', 'Name the account that added the device (needs AuditLog.Read.All)')]
+  };
+  const KIND = { audit: 'Audit log', assignment: 'Assignment', device: 'Device', group: 'Group' };
+
+  function card(r, i) {
+    const on = el('input', { type: 'checkbox', checked: r.on });
+    on.addEventListener('change', () => { r.on = on.checked; update(); });
+    const button = (text, label, fn, disabled) => { const b = el('button', { type: 'button', disabled: !!disabled }, text); b.setAttribute('aria-label', `${label} rule ${i + 1}`); b.addEventListener('click', () => { fn(); draw(); }); return b; };
+    const box = el('div', {}, el('div', { className: 'm-head' }, el('label', {}, on, el('span', {}, `${i + 1}. ${KIND[r.type]}: `, el('span', { className: 'hint m-text' }))),
+      button('Copy', 'Copy', () => config.rules.splice(i + 1, 0, { ...copy(r), id: newId() })), button('Remove', 'Remove', () => config.rules.splice(i, 1))),
+      ...FORMS[r.type](r), row(field('Report as', select(r, 'level', { high: 'Important (stays on screen)', normal: 'Notification', quiet: 'List only' })), field('Your note', input(r, 'note', 'e.g. what to do'), 'optional')));
+    if (r.type !== 'audit') box.append(check(r, 'onlyNew', 'Only new findings: skip what exists at the first check'));
+    return box;
+  }
+  const newId = () => 'r' + Array.from(crypto.getRandomValues(new Uint8Array(4)), (b) => b.toString(16).padStart(2, '0')).join('');
+
+  function draw() {
+    for (const k of ['name', 'interval', 'lookbackHours', 'ignoreActors', 'prefixes']) $(k).value = config[k];
+    $('rules').replaceChildren(...(config.rules.length ? config.rules.map(card) : [el('p', { className: 'hint' }, 'No rules yet. Add one below.')]));
+    update();
+  }
+
+  /* ---------- preview ---------- */
+  function samples() {
+    const p = E.list(config.prefixes)[0], [u1, u2] = p ? [p + '1', p + '2'] : ['alex', 'sam'], up = (u) => u + '@contoso.com';
+    const now = Date.now(), at = (h) => new Date(now - h * 36e5).toISOString();
+    const dev = (id, deviceName, u, more) => ({ id, azureADDeviceId: 'aad-' + id, deviceName, userPrincipalName: u ? up(u) : '', operatingSystem: 'Windows', complianceState: 'compliant', isEncrypted: true, freeStorageSpaceInBytes: 1e11, lastSyncDateTime: at(1), enrolledDateTime: at(2000), ...more });
+    const d1 = dev('d1', 'PC-' + u1.toUpperCase(), u1), d2 = dev('d2', 'PC-' + u2.toUpperCase(), u2), kiosk = dev('d3', 'KIOSK-01', '');
+    const memory = () => ({ names: {}, creators: {}, devices: Object.fromEntries([d1, d2, kiosk].map((d) => [d.id, { name: d.deviceName, upn: d.userPrincipalName }])) });
+    const audit = (text, u, activityType, displayName, resourceId) => ({ text, run: () => E.checkAudit([{ id: text, activityDateTime: at(0), activityType, activityResult: 'Success', actor: { userPrincipalName: up(u) }, resources: [{ displayName, resourceId: resourceId || 'x' }] }], memory(), config) });
+    const allDevices = { target: { '@odata.type': '#microsoft.graph.allDevicesAssignmentTarget' } }, allUsers = { target: { '@odata.type': '#microsoft.graph.allLicensedUsersAssignmentTarget' } }, group = (groupId) => ({ target: { '@odata.type': '#microsoft.graph.groupAssignmentTarget', groupId } });
+    const assign = (text, name, kind, a, g) => ({ text, run: () => E.checkAssignments([{ id: name, name, kind, assignments: [a] }], { g: g || '' }, {}, config) });
+    const device = (text, more) => ({ text, run: () => E.checkDevices([dev('s', 'PC-0815', u1, more)], config, now) });
+    const out = [
+      audit(`${u1} wipes the own device ${d1.deviceName}`, u1, 'wipe ManagedDevice', 'wipe', 'd1'),
+      audit(`${u1} wipes ${d2.deviceName}, the device of ${u2}`, u1, 'wipe ManagedDevice', 'wipe', 'd2'),
+      audit('admin deletes the device KIOSK-01', 'admin', 'Delete ManagedDevice', '', 'd3'),
+      audit(`${u1} deletes the policy "${u1}-Edge"`, u1, 'Delete DeviceManagementConfigurationPolicy', u1 + '-Edge'),
+      audit(`${u1} deletes the policy "${u2}-Edge"`, u1, 'Delete DeviceManagementConfigurationPolicy', u2 + '-Edge'),
+      audit(`${u1} changes the assignment of "Win Baseline"`, u1, 'Create DeviceManagementConfigurationPolicyAssignment', 'Win Baseline'),
+      audit('admin deletes the app "7-Zip"', 'admin', 'Delete MobileApp', '7-Zip'),
+      audit(`${u1} creates the script "Set-Wallpaper"`, u1, 'createDeviceManagementScript DeviceManagementScript', 'Set-Wallpaper'),
+      audit('admin changes a role assignment', 'admin', 'Create RoleAssignment', 'Help desk'),
+      assign(`The policy "${u1}-Edge" is assigned to All devices`, u1 + '-Edge', 'policy', allDevices),
+      assign('The app "7-Zip" is assigned to All users', '7-Zip', 'app', allUsers),
+      assign(`The update ring "${u1}-Ring" is assigned to the group "${u2} devices"`, u1 + '-Ring', 'ring', group('g'), u2 + ' devices'),
+      device('PC-0815 is noncompliant', { complianceState: 'noncompliant' }), device('PC-0815 last synced 10 days ago', { lastSyncDateTime: at(240) }),
+      device('PC-0815 is not encrypted', { isEncrypted: false }), device('PC-0815 has 3 GB free', { freeStorageSpaceInBytes: 3 * 2 ** 30 })];
+    for (const g of new Set(config.rules.filter((r) => r.on && r.type === 'group' && r.groups.trim()).map((r) => r.groups.trim().replace(/\{N\}/gi, '1').replace(/\*/g, 'A')))) for (const d of [d2, kiosk]) out.push({ text: `${d.deviceName} is a member of ${g}`, run: () => E.checkGroups([{ id: 'g', displayName: g, members: [{ id: d.id, deviceId: 'aad-' + d.id, displayName: d.deviceName }] }], [d1, d2, kiosk], config) });
+    return out;
+  }
+
+  /* ---------- output ---------- */
+  function update() {
+    config.rules.forEach((r, i) => { const c = $('rules').children[i]; c.className = `m-rule ${r.level}${r.on ? '' : ' off'}`; c.querySelector('.m-text').textContent = E.describe(r); });
+    const p = E.problems(config);
+    $('errors').replaceChildren(...p.map((t) => el('li', {}, t)));
+    $('zip').disabled = $('json').disabled = p.length > 0;
+    const s = E.scopesFor(config);
+    $('scopes').replaceChildren(...(s.length ? s.flatMap((x, i) => [i ? ', ' : '', el('code', {}, x)]) : ['none']));
+    $('preview').replaceChildren(...samples().map((x) => {
+      let f; try { f = x.run()[0]; } catch { f = null; }   // an unfinished rule; the list of errors names it
+      const n = f && config.rules.findIndex((r) => r.id === f.rule) + 1;
+      return el('tr', {}, el('td', {}, x.text), el('td', {}, el('span', { className: 'lv ' + (f ? f.level : 'none') }, f ? `${E.LEVELS[f.level]} (rule ${n})` : 'Not reported')));
+    }));
+    $('done').textContent = '';
+    try { localStorage.setItem(KEY, JSON.stringify(config)); } catch { /* storage is off: nothing is kept */ }
+  }
+
+  // Minimal ZIP writer, no compression
+  const crcTable = Uint32Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xEDB88320 ^ (n >>> 1) : n >>> 1; return n; });
+  const crc = (b) => { let c = ~0; for (const x of b) c = crcTable[(c ^ x) & 255] ^ (c >>> 8); return ~c >>> 0; };
+  function zip(entries) {
+    const enc = new TextEncoder(), parts = [], central = [], d = new Date();
+    const time = d.getHours() << 11 | d.getMinutes() << 5 | d.getSeconds() >> 1, date = d.getFullYear() - 1980 << 9 | d.getMonth() + 1 << 5 | d.getDate();
+    const le = (list) => { const v = new DataView(new ArrayBuffer(list.reduce((n, [s]) => n + s, 0))); let o = 0; for (const [s, x] of list) { s === 4 ? v.setUint32(o, x, true) : v.setUint16(o, x, true); o += s; } return new Uint8Array(v.buffer); };
+    let offset = 0;
+    for (const [name, data] of entries) {
+      const n = enc.encode(name), common = [[2, 20], [2, 0x800], [2, 0], [2, time], [2, date], [4, crc(data)], [4, data.length], [4, data.length], [2, n.length], [2, 0]];
+      const head = le([[4, 0x04034b50], ...common]);
+      parts.push(head, n, data);
+      central.push(le([[4, 0x02014b50], [2, 20], ...common, [2, 0], [2, 0], [2, 0], [4, 0], [4, offset]]), n);
+      offset += head.length + n.length + data.length;
+    }
+    const size = central.reduce((s, x) => s + x.length, 0);
+    return new Blob([...parts, ...central, le([[4, 0x06054b50], [2, 0], [2, 0], [2, entries.length], [2, entries.length], [4, size], [4, offset], [2, 0]])], { type: 'application/zip' });
+  }
+  const save = (blob, name) => { const a = el('a', { href: URL.createObjectURL(blob), download: name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000); $('done').textContent = name + ' saved.'; };
+  const GUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+  $('zip').addEventListener('click', () => {
+    const ids = { tenantId: $('tenantId').value.trim(), clientId: $('clientId').value.trim() };
+    if (Object.values(ids).some((v) => v && !GUID.test(v))) { $('done').textContent = 'Tenant ID and client ID must be GUIDs, or empty.'; return; }
+    const text = (n) => new TextDecoder().decode(files[n]), bytes = (s) => new TextEncoder().encode(s), out = { ...files };
+    out['manifest.json'] = bytes(JSON.stringify({ ...JSON.parse(text('manifest.json')), name: config.name.trim() }, null, 2));
+    out['config.json'] = bytes(JSON.stringify({ ...ids, config }, null, 2));
+    out['New-MonitorApp.ps1'] = bytes(text('New-MonitorApp.ps1').replace('# SCOPES', E.scopesFor(config).map((s) => `'${s}',`).join('\n    ')));
+    const folder = (config.name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'intune-monitor');
+    save(zip(Object.entries(out).map(([n, d]) => [folder + '/' + n, d])), folder + '.zip');
+  });
+  $('json').addEventListener('click', () => save(new Blob([JSON.stringify(config, null, 2)], { type: 'application/json' }), 'monitor-rules.json'));
+  $('open').addEventListener('click', () => $('file').click());
+  $('file').addEventListener('change', async () => {
+    const f = $('file').files[0]; $('file').value = '';
+    if (!f) return;
+    try { const c = load(JSON.parse(await f.text())), p = E.problems(c); if (p.length) throw new Error(p.join(' ')); config = c; draw(); }
+    catch (e) { $('errors').replaceChildren(el('li', {}, f.name + ' was not loaded. ' + e.message)); }
+  });
+  for (const k of ['name', 'ignoreActors', 'prefixes']) $(k).addEventListener('input', () => { config[k] = $(k).value; update(); });
+  for (const k of ['interval', 'lookbackHours']) $(k).addEventListener('change', () => { config[k] = Number($(k).value); update(); });
+  document.querySelectorAll('[data-tpl]').forEach((b) => b.addEventListener('click', () => { config = load(TEMPLATES[b.dataset.tpl]); draw(); }));
+  document.querySelectorAll('[data-add]').forEach((b) => b.addEventListener('click', () => { config.rules.push(full({ id: newId(), type: b.dataset.add })); draw(); }));
+  draw();
+})();
+</script>
+{% endraw %}
