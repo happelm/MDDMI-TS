@@ -28,8 +28,9 @@
   const button = (text, fn) => { const b = el('button', '', text); b.addEventListener('click', fn); return b; };
   const dismiss = (id) => chrome.runtime.sendMessage({ cmd: 'dismiss', arg: id }).catch(() => {});
 
-  function draw(findings) {
-    const open = (findings || []).filter((f) => f.state === 'open' && f.level !== 'quiet');
+  let findings = [], settings = {};
+  function draw() {
+    const open = (settings.presentUntil || 0) > Date.now() ? [] : (findings || []).filter((f) => f.state === 'open' && f.level !== 'quiet');
     box.replaceChildren();
     if (!open.length) { host.remove(); return; }
     if (!host.isConnected) document.documentElement.append(host);
@@ -37,7 +38,7 @@
     bar.setAttribute('role', 'status');
     const head = el('div', 'head');
     head.append(el('b', '', open.length === 1 ? open[0].title : `${open.length} findings: ${open[0].title}`));
-    head.append(button(expanded ? 'Hide' : 'Details', () => { expanded = !expanded; draw(findings); }));
+    head.append(button(expanded ? 'Hide' : 'Details', () => { expanded = !expanded; draw(); }));
     head.append(button('Dismiss all', () => dismiss('*')));
     bar.append(head);
     if (expanded) {
@@ -55,6 +56,7 @@
     }
     box.append(bar);
   }
-  chrome.storage.local.get('findings').then((s) => draw(s.findings));
-  chrome.storage.onChanged.addListener((c, area) => { if (area === 'local' && c.findings) draw(c.findings.newValue); });
+  const take = (s) => { if ('findings' in s) findings = s.findings; if ('settings' in s) settings = s.settings || {}; draw(); };
+  chrome.storage.local.get(['findings', 'settings']).then(take);
+  chrome.storage.onChanged.addListener((c, area) => { if (area === 'local' && (c.findings || c.settings)) take(Object.fromEntries(Object.entries(c).map(([k, v]) => [k, v.newValue]))); });
 })();

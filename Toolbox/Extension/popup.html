@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>Intune monitor</title><link rel="stylesheet" href="ui.css">
 <style>
-body { width: 420px; }
+body { width: 460px; }
 header, footer { padding: 12px 14px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 header h1 { flex: 1; } #status { padding: 0 14px 10px; }
 ul { list-style: none; margin: 0; padding: 0; max-height: 380px; overflow: auto; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
@@ -13,6 +13,6 @@ li > div { flex: 1; min-width: 0; overflow-wrap: anywhere; } .t { font-weight: 6
 <header><h1 id="name">Intune monitor</h1><button id="signin" class="primary" hidden>Sign in</button><button id="check">Check now</button></header>
 <div id="status" role="status"></div>
 <ul id="list"></ul>
-<footer><button id="pause">Pause</button><button id="clear">Dismiss all</button><button id="settings">Settings</button></footer>
+<footer><button id="present">Presentation mode</button><button id="pause">Pause</button><button id="clear">Dismiss all</button><button id="settings">Settings</button></footer>
 <script src="popup.js"></script>
 </body></html>

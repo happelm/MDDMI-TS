@@ -1,18 +1,20 @@
-import { checkAudit, checkGroups, checkAssignments, checkDevices, mergeFindings, groupPattern, problems, scopesFor, shortUser } from './engine.js';
+import { checkAudit, checkGroups, checkAssignments, checkDevices, checkConnectors, checkRequests, connectorRows, mergeFindings, CONNECTORS, STATES, groupPattern, problems, scopesFor, shortUser } from './engine.js';
 import { getToken, signIn, SignInNeeded } from './auth.js';
 
 const ASSIGNMENT_EVERY_MS = 5 * 60 * 1000;
+const CONNECTORS_EVERY_MS = 60 * 60 * 1000;
+const PRESENT_MS = 4 * 60 * 60 * 1000;
 const MAX_GROUPS = 200;
 const local = chrome.storage.local;
 let running = false;
 
-// settings = { tenantId, clientId, paused }; config = rules. Both start with the values that the builder wrote into config.json.
+// settings = { tenantId, clientId, paused, presentUntil }; config = rules. Both start with the values that the builder wrote into config.json.
 let shipped;
 const packaged = async () => (shipped ||= await (await fetch(chrome.runtime.getURL('config.json'))).json());
 async function settings() {
   const s = await local.get(['settings', 'config']), p = await packaged();
   const config = s.config && !problems(s.config).length ? s.config : p.config;
-  return { tenantId: p.tenantId || '', clientId: p.clientId || '', paused: false, ...(s.settings || {}), config };
+  return { tenantId: p.tenantId || '', clientId: p.clientId || '', paused: false, presentUntil: 0, ...(s.settings || {}), config };
 }
 
 async function graph(cfg, path, options = {}, retried = false) {
@@ -25,6 +27,7 @@ async function graph(cfg, path, options = {}, retried = false) {
   if (!r.ok) {
     const j = await r.json().catch(() => ({}));
     const err = new Error(`Graph ${r.status} for ${new URL(url).pathname.replace('/beta/', '')}: ${(j.error && j.error.message || '').slice(0, 200)}`);
+    err.status = r.status;
     if (r.status === 429) err.retryAfter = Number(r.headers.get('Retry-After')) || 60;
     throw err;
   }
@@ -77,6 +80,23 @@ async function readAssignments(cfg, rules) {
   return out;
 }
 
+const CONNECTOR_PATHS = {
+  apns: 'deviceManagement/applePushNotificationCertificate', vpp: 'deviceAppManagement/vppTokens', ade: 'deviceManagement/depOnboardingSettings',
+  play: 'deviceManagement/androidManagedStoreAccountEnterpriseSettings', mtd: 'deviceManagement/mobileThreatDefenseConnectors', autopilot: 'deviceManagement/windowsAutopilotSettings',
+  appCreds: 'applications?$select=id,displayName,passwordCredentials,keyCredentials&$top=999'
+};
+const SINGLE = ['apns', 'play', 'autopilot'];   // one object per tenant, 404 when it is not set up
+async function readConnector(cfg, kind) {
+  if (!SINGLE.includes(kind)) return connectorRows(kind, { value: await graphAll(cfg, CONNECTOR_PATHS[kind]) });
+  try { return connectorRows(kind, await graph(cfg, CONNECTOR_PATHS[kind])); }
+  catch (e) { if (e.status === 404) return []; throw e; }
+}
+const REQUEST_PATHS = {
+  approval: "deviceManagement/operationApprovalRequests?$filter=status eq 'needsApproval'",
+  elevation: "deviceManagement/elevationRequests?$filter=status eq 'pending'",
+  health: "admin/serviceAnnouncement/issues?$filter=service eq 'Microsoft Intune' and isResolved eq false"
+};
+
 // Who added the device? Needs the Entra audit log, which can lag behind. Without an answer the finding stays as it is.
 async function addAuthors(cfg, list) {
   const wanted = new Set(cfg.config.rules.filter((r) => r.type === 'group' && r.author).map((r) => r.id));
@@ -106,6 +126,9 @@ async function showFresh(fresh) {
   } else fresh.forEach((f) => note(f.id, f.title, f.text, f.level === 'high'));
 }
 
+// Presentation mode: no notification and no bar in the portal. The number on the icon stays.
+const presenting = (s) => (s.presentUntil || 0) > Date.now();
+
 async function badge() {
   const { findings = [], status = {} } = await local.get(['findings', 'status']);
   const open = findings.filter((f) => f.state === 'open' && f.level !== 'quiet');
@@ -114,11 +137,13 @@ async function badge() {
   await chrome.action.setBadgeBackgroundColor({ color: problem ? '#8a6100' : open.some((f) => f.level === 'high') ? '#b10e1c' : '#0f6cbd' });
 }
 
-async function poll() {
+// force = "Check now": reads everything, also what normally runs less often
+async function poll(force) {
   if (running) return;
-  const cfg = await settings();
+  const cfg = await settings(), quiet = presenting(cfg);
+  if (cfg.presentUntil && !quiet) await store({ presentUntil: 0 });
   if (cfg.paused || !cfg.tenantId || !cfg.clientId) return;
-  const saved = await local.get(['memory', 'findings', 'processed', 'since', 'status', 'lastAssign', 'waitUntil', 'baselined']);
+  const saved = await local.get(['memory', 'findings', 'processed', 'since', 'status', 'lastAssign', 'lastConnect', 'waitUntil', 'baselined']);
   if (saved.waitUntil && saved.waitUntil > Date.now()) return;
   running = true;
   const { config } = cfg, now = new Date().toISOString();
@@ -126,9 +151,9 @@ async function poll() {
   const memory = { names: {}, creators: {}, devices: {}, ...(saved.memory || {}) };
   const status = { lastTry: now, lastOk: (saved.status || {}).lastOk || '' };
   let { findings = [], processed = [], baselined = [], since } = saved;
-  let lastAssign = saved.lastAssign || 0, waitUntil = 0, devices = null;
+  let lastAssign = saved.lastAssign || 0, lastConnect = saved.lastConnect || 0, waitUntil = 0, devices = null;
   // Sources without an active rule count as checked: their old findings disappear.
-  const found = [], errors = [], checked = ['group', 'assignment', 'device'].filter((t) => !rules(t).length);
+  const found = [], errors = [], checked = STATES.filter((t) => !rules(t).length);
   try {
     await getToken(cfg);
     const step = async (name, fn) => {
@@ -153,25 +178,38 @@ async function poll() {
       processed = [...processed, ...fresh.map((e) => e.id)].slice(-5000);
       since = now;
     });
-    if (rules('assignment').length && Date.now() - lastAssign >= ASSIGNMENT_EVERY_MS - 5000) await step('Assignments', async () => {
+    if (rules('assignment').length && (force || Date.now() - lastAssign >= ASSIGNMENT_EVERY_MS - 5000)) await step('Assignments', async () => {
       const objects = await readAssignments(cfg, rules('assignment'));
       const groups = await graphAll(cfg, 'groups?$select=id,displayName&$top=999');
       found.push(...checkAssignments(objects, Object.fromEntries(groups.map((g) => [g.id, g.displayName])), memory.creators, config));
       checked.push('assignment');
       lastAssign = Date.now();
     });
+    // One step per source: a missing permission for one of them must not hide the others
+    if (rules('connector').length && (force || Date.now() - lastConnect >= CONNECTORS_EVERY_MS - 5000)) {
+      const kinds = new Set(rules('connector').flatMap((r) => r.connectors)), before = errors.length, rows = [];
+      for (const k of kinds) await step(CONNECTORS[k].label, async () => { rows.push(...await readConnector(cfg, k)); checked.push('connector:' + k); });
+      found.push(...checkConnectors(rows, config, Date.now()));
+      if (errors.length === before) { checked.push('connector'); lastConnect = Date.now(); }
+    }
+    if (rules('request').length) {
+      const kinds = new Set(rules('request').flatMap((r) => r.requests)), before = errors.length, data = {};
+      for (const k of kinds) await step({ approval: 'Approval requests', elevation: 'Elevation requests', health: 'Service health' }[k], async () => { data[k] = await graphAll(cfg, REQUEST_PATHS[k]); checked.push('request:' + k); });
+      found.push(...checkRequests(data, config));
+      if (errors.length === before) checked.push('request');
+    }
     // Read the list again: something may have been dismissed in the meantime
     const current = (await local.get('findings')).findings || findings;
     const merged = mergeFindings(current, found, checked, config, baselined, now);
     await step('Entra audit log', () => addAuthors(cfg, merged.list));
     status.error = errors.join(' ');
     if (!errors.length) status.lastOk = now;
-    await local.set({ findings: merged.list, baselined: merged.baselined, memory, processed, lastAssign, waitUntil, status, ...(since ? { since } : {}) });
-    await showFresh(merged.fresh.map((f) => merged.list.find((x) => x.id === f.id) || f));
+    await local.set({ findings: merged.list, baselined: merged.baselined, memory, processed, lastAssign, lastConnect, waitUntil, status, ...(since ? { since } : {}) });
+    if (!quiet) await showFresh(merged.fresh.map((f) => merged.list.find((x) => x.id === f.id) || f));
   } catch (e) {
     if (e instanceof SignInNeeded) {
       status.signIn = e.message || 'Sign in again.';
-      if (!(saved.status || {}).signIn) note('signin', 'The monitor is not signed in', 'Click the extension icon and sign in. Nothing is checked until then.', true);
+      if (!(saved.status || {}).signIn && !quiet) note('signin', 'The monitor is not signed in', 'Click the extension icon and sign in. Nothing is checked until then.', true);
     } else status.error = e.message;
     await local.set({ status });
   } finally { running = false; await badge(); }
@@ -195,7 +233,7 @@ chrome.notifications.onClicked.addListener(async (id) => {
 
 const store = async (change) => local.set({ settings: { ...((await local.get('settings')).settings || {}), ...change } });
 const COMMANDS = {
-  async poll() { await setAlarm(); await poll(); },
+  async poll() { await setAlarm(); await poll(true); },
   async signIn() {
     const cfg = await settings();
     if (!cfg.tenantId || !cfg.clientId) throw new Error('Enter tenant ID and client ID in the settings first.');
@@ -206,6 +244,7 @@ const COMMANDS = {
   },
   async signOut() { await chrome.storage.session.remove('token'); await store({ paused: true }); await local.set({ status: {} }); await badge(); },
   async pause(on) { await store({ paused: !!on }); if (!on) await poll(); },
+  async present(on) { await store({ presentUntil: on ? Date.now() + PRESENT_MS : 0 }); if (on) for (const id of Object.keys(await chrome.notifications.getAll())) chrome.notifications.clear(id); },
   async info() { const { config, ...s } = await settings(); return { ...s, config }; },
   async connect(v) {
     const old = await settings();
@@ -218,7 +257,7 @@ const COMMANDS = {
     if (config) { const p = problems(config); if (p.length) throw new Error(p.join(' ')); }
     const before = scopesFor((await settings()).config).join();
     await (config ? local.set({ config }) : local.remove('config'));
-    await local.set({ lastAssign: 0 });
+    await local.set({ lastAssign: 0, lastConnect: 0 });
     // Other rules can need other permissions: the token must be requested again
     if (scopesFor((await settings()).config).join() !== before) await chrome.storage.session.remove('token');
     await setAlarm();
@@ -239,7 +278,7 @@ const COMMANDS = {
     await showFresh(items);
     await badge();
   },
-  async reset() { await local.remove(['memory', 'findings', 'processed', 'since', 'status', 'lastAssign', 'waitUntil', 'baselined']); await badge(); }
+  async reset() { await local.remove(['memory', 'findings', 'processed', 'since', 'status', 'lastAssign', 'lastConnect', 'waitUntil', 'baselined']); await badge(); }
 };
 const PAGE_COMMANDS = ['dismiss'];   // the only command the bar in the portal may send
 chrome.runtime.onMessage.addListener((m, sender, reply) => {

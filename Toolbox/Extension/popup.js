@@ -5,7 +5,11 @@ const send = async (cmd, arg) => {
   return r;
 };
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text) n.textContent = text; return n; };
-const clock = (t) => (t ? new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '');
+const clock = (t) => {
+  if (!t) return '';
+  const d = new Date(t), time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  return d.toDateString() === new Date().toDateString() ? time : d.toLocaleDateString([], { day: 'numeric', month: 'short' }) + ' ' + time;
+};
 
 async function draw() {
   $('name').textContent = chrome.runtime.getManifest().name;
@@ -13,6 +17,7 @@ async function draw() {
   const r = await chrome.runtime.sendMessage({ cmd: 'info' });
   const settings = r.data || {};
   const { token } = await chrome.storage.session.get('token');
+  const presenting = (settings.presentUntil || 0) > Date.now();
   const ready = settings.tenantId && settings.clientId;
   const s = $('status');
   s.className = status.error || status.signIn ? 'error' : 'muted';
@@ -21,6 +26,8 @@ async function draw() {
     : status.signIn ? 'Signed out: ' + status.signIn
     : status.error ? 'Last check had errors. ' + status.error
     : status.lastOk ? `Last check ${clock(status.lastOk)}${token && token.account ? ', signed in as ' + token.account : ''}.` : 'Not signed in yet.';
+  if (ready && presenting) s.textContent += ` Presentation mode until ${clock(settings.presentUntil)}: no notifications, no bar.`;
+  $('present').textContent = presenting ? 'End presentation mode' : 'Presentation mode';
   $('signin').hidden = !ready || (!!token && !status.signIn);
   $('check').disabled = !ready || !!settings.paused;
   $('pause').textContent = settings.paused ? 'Resume' : 'Pause';
@@ -39,6 +46,7 @@ async function draw() {
 $('signin').addEventListener('click', () => send('signIn'));
 $('check').addEventListener('click', async () => { $('check').disabled = true; $('status').textContent = 'Checking…'; const r = await send('poll'); if (r && r.ok) draw(); $('check').disabled = false; });
 $('pause').addEventListener('click', async () => { const r = await send('info'); send('pause', !r.data.paused); });
+$('present').addEventListener('click', async () => { const r = await send('info'); send('present', !((r.data.presentUntil || 0) > Date.now())); });
 $('clear').addEventListener('click', () => send('dismiss', '*'));
 $('settings').addEventListener('click', () => chrome.runtime.openOptionsPage());
 chrome.storage.onChanged.addListener(draw);

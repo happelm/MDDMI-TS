@@ -41,6 +41,24 @@ export const CONDITIONS = {
 };
 export const OBJECTS = { policy: 'configuration policies', ring: 'update rings', compliance: 'compliance policies', app: 'apps' };
 export const TARGETS = { allDevices: 'All devices', allUsers: 'All users', foreign: 'a group with another number', any: 'anything', group: 'a group named' };
+// scope = delegated permission from the Graph reference
+const SERVICE = 'DeviceManagementServiceConfig.Read.All', CONFIGURATION = 'DeviceManagementConfiguration.Read.All';
+export const CONNECTORS = {
+  apns: { label: 'Apple MDM push certificate', scope: SERVICE },
+  vpp: { label: 'Apple VPP tokens', scope: SERVICE },
+  ade: { label: 'Apple ADE tokens', scope: SERVICE },
+  play: { label: 'Managed Google Play', scope: CONFIGURATION },
+  mtd: { label: 'Mobile Threat Defense', scope: SERVICE },
+  autopilot: { label: 'Windows Autopilot sync', scope: SERVICE },
+  appCreds: { label: 'Secrets and certificates of app registrations', scope: 'Application.Read.All' }
+};
+export const REQUESTS = {
+  approval: { label: 'Multi Admin Approval request is waiting', scope: CONFIGURATION },
+  elevation: { label: 'EPM elevation request is waiting', scope: CONFIGURATION },
+  health: { label: 'Microsoft reports an open Intune issue', scope: 'ServiceHealth.Read.All' }
+};
+// Every rule type except audit describes a state: a finding is resolved when the problem is gone.
+export const STATES = ['group', 'assignment', 'device', 'connector', 'request'];
 export const PLATFORMS = ['Windows', 'iOS', 'Android', 'macOS', 'Linux'];
 
 /* ---------- names and numbers ---------- */
@@ -68,6 +86,7 @@ export function groupPattern(text) {
 export const shortUser = (upn) => (upn || '').split('@')[0].replace(/^[0-9a-f]{32}(?=.)/i, '') || 'unknown user';
 const real = (v) => (v && v !== '<null>' ? v : '');
 const groupLink = (id) => 'https://entra.microsoft.com/#view/Microsoft_AAD_IAM/GroupDetailsMenuBlade/~/Members/groupId/' + encodeURIComponent(id);
+const deviceLink = (id) => 'https://intune.microsoft.com/#view/Microsoft_Intune_Devices/DeviceSettingsMenuBlade/~/overview/mdmDeviceId/' + encodeURIComponent(id);
 const active = (config, type) => config.rules.filter((r) => r.on && r.type === type);
 const note = (rule) => (rule.note ? ' ' + rule.note.trim() : '');
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -209,15 +228,91 @@ export function checkDevices(devices, config, now) {
       if (r.platforms.length && !r.platforms.some((p) => (d.operatingSystem || '').toLowerCase().startsWith(p.toLowerCase()))) continue;
       if (!name(d.deviceName) || !c.test(d, Number(r.value) || 0, now)) continue;
       out.push({ id: `device:${r.condition}:${d.id}`, source: 'device', rule: r.id, level: r.level, title: `${d.deviceName} ${c.label.replace('…', r.value)}`,
-        text: `${c.text(d)} Primary user ${d.userPrincipalName ? shortUser(d.userPrincipalName) : 'none'}.` + note(r), link: '' });
+        text: `${c.text(d)} Primary user ${d.userPrincipalName ? shortUser(d.userPrincipalName) : 'none'}.` + note(r), link: deviceLink(d.id) });
     }
   }
   return collect(out);
 }
 
+/* ---------- connectors, tokens, certificates ---------- */
+const DAY = 864e5;
+const MDE = 'fc780465-2017-40d4-a0c5-307022471b92';   // Microsoft Defender for Endpoint; Graph returns only the partner ID
+// Graph answer -> rows {kind, id, name, info, expires, sync, bad: [...]}. A date before 2000 means "never".
+export function connectorRows(kind, body) {
+  const date = (v) => (v && Date.parse(v) > Date.UTC(2000, 0, 1) ? v : '');
+  const items = body ? (Array.isArray(body.value) ? body.value : [body.value || body]) : [], rows = [];
+  const add = (o, name, more) => rows.push({ kind, id: o.id || kind, name, info: '', expires: '', sync: '', bad: [], ...more });
+  for (const o of items) {
+    if (kind === 'apns' && date(o.expirationDateTime)) add(o, CONNECTORS.apns.label, { expires: o.expirationDateTime, info: `${o.appleIdentifier ? `Apple Account ${o.appleIdentifier}. ` : ''}Renew it with the same Apple Account.` });
+    if (kind === 'vpp') add(o, `VPP token "${o.displayName || o.organizationName || o.id}"`, { expires: date(o.expirationDateTime), sync: date(o.lastSyncDateTime),
+      bad: [o.state && !['valid', 'expired'].includes(o.state) && 'state ' + o.state, o.lastSyncStatus === 'failed' && 'the last sync failed'] });
+    if (kind === 'ade') add(o, `ADE token "${o.tokenName || o.id}"`, { expires: date(o.tokenExpirationDateTime), sync: date(o.lastSuccessfulSyncDateTime), bad: [o.lastSyncErrorCode && 'Apple reports error ' + o.lastSyncErrorCode] });
+    // No sync age here: a healthy binding can show an app sync that is more than a week old
+    if (kind === 'play' && o.bindStatus && o.bindStatus !== 'notBound') add(o, CONNECTORS.play.label, { bad: [o.bindStatus !== 'boundAndValidated' && 'binding ' + o.bindStatus, o.lastAppSyncStatus && !['success', 'none'].includes(o.lastAppSyncStatus) && 'app sync ' + o.lastAppSyncStatus] });
+    if (kind === 'mtd' && !['unavailable', 'available', 'notSetUp'].includes(o.partnerState)) add(o, o.id === MDE ? 'Connector for Microsoft Defender for Endpoint' : `Mobile Threat Defense connector ${o.partnerDisplayName || o.id}`, { sync: date(o.lastHeartbeatDateTime), bad: [o.partnerState !== 'enabled' && 'state ' + o.partnerState] });
+    if (kind === 'autopilot') add(o, 'Windows Autopilot', { sync: date(o.lastSyncDateTime), bad: [o.syncStatus === 'failed' && 'the last sync failed'] });
+    if (kind === 'appCreds') {
+      const all = [...(o.passwordCredentials || []).map((c) => ['secret', c]), ...(o.keyCredentials || []).map((c) => ['certificate', c])].filter(([, c]) => date(c.endDateTime));
+      const last = all.map(([, c]) => c.endDateTime).sort((a, b) => Date.parse(a) - Date.parse(b)).pop();
+      for (const [what, c] of all) add({ id: `${o.id}:${c.keyId}` }, `The ${what}${c.displayName ? ` "${c.displayName}"` : ''} of the app "${o.displayName}"`, { app: o.displayName, expires: c.endDateTime, newer: Date.parse(last) > Date.parse(c.endDateTime) ? last : '' });
+    }
+  }
+  return rows.map((r) => ({ ...r, bad: r.bad.filter(Boolean) }));
+}
+const days = (n) => (n === 1 ? '1 day' : n + ' days');
+export function checkConnectors(rows, config, now) {
+  const out = [];
+  for (const r of active(config, 'connector')) {
+    for (const c of rows) {
+      if (!r.connectors.includes(c.kind) || (c.kind === 'appCreds' && !wildcard(r.names || '*')(c.app))) continue;
+      const add = (key, title, text, stage) => out.push({ id: `connector:${c.kind}:${c.id}:${key}`, source: 'connector', rule: r.id, level: r.level, title: `${c.name} ${title}`, text: [text, c.info].filter(Boolean).join(' ') + note(r), link: '', ...(stage ? { stage } : {}) });
+      if (c.expires) {
+        const left = (Date.parse(c.expires) - now) / DAY, on = `Expiry date ${c.expires.slice(0, 10)}.`;
+        // App credentials: an old one is not a problem when a newer one is valid, or when it has been dead for a month
+        const old = c.kind === 'appCreds' && (left < -30 || (c.newer && Date.parse(c.newer) > now));
+        if (left <= 0) { if (!old) add('expiry', 'has expired', on, 3); }
+        else if (left <= Number(r.expireDays)) add('expiry', `expires in ${left < 1 ? 'less than 1 day' : days(Math.floor(left))}`, on + (c.newer ? ` The app has another one that is valid until ${c.newer.slice(0, 10)}.` : ''), left <= 7 ? 2 : 1);
+      }
+      const age = c.sync ? (now - Date.parse(c.sync)) / DAY : 0;
+      if (Number(r.syncDays) > 0 && age >= Number(r.syncDays)) add('sync', `had no contact for ${days(Math.floor(age))}`, `Last successful contact ${c.sync.slice(0, 16).replace('T', ' ')} UTC.`);
+      if (c.bad.length) add('state', 'has a problem', cap(c.bad.join(', ')) + '.');
+    }
+  }
+  return collect(out);
+}
+
+/* ---------- waiting requests and service health ---------- */
+/* data = {approval: [...], elevation: [...], health: [...]} as returned by Graph */
+export function checkRequests(data, config) {
+  const out = [], until = (t) => (t ? ` It ends ${t.slice(0, 16).replace('T', ' ')} UTC.` : ''), why = (t) => (t ? `Reason: ${t.trim()}.` : 'No reason given.');
+  for (const r of active(config, 'request')) {
+    const add = (kind, o, time, title, text) => out.push({ id: `request:${kind}:${o.id}`, source: 'request', rule: r.id, level: r.level, time, title, text: text + note(r), link: '' });
+    if (r.requests.includes('approval')) for (const o of data.approval || []) {
+      const u = (o.requestor && o.requestor.user) || {}, app = (o.requestor && o.requestor.application) || {};
+      if (o.status === 'needsApproval') add('approval', o, o.requestDateTime, `${u.Upn || u.displayName ? shortUser(u.Upn || u.displayName) : app.displayName || 'Someone'} waits for approval: ${(o.payloadOperation || 'change').toLowerCase()} "${o.payloadName || o.id}"`, why(o.requestJustification) + until(o.expirationDateTime));
+    }
+    if (r.requests.includes('elevation')) for (const o of data.elevation || []) {
+      if (o.status === 'pending') add('elevation', o, o.requestCreatedDateTime, `${shortUser(o.requestedByUserPrincipalName)} asks to run ${(o.applicationDetail && o.applicationDetail.fileName) || 'a file'} elevated`, why(o.requestJustification) + until(o.requestExpiryDateTime));
+    }
+    if (r.requests.includes('health')) for (const o of data.health || []) {
+      if (!o.isResolved) add('health', o, o.startDateTime, `Intune ${o.classification === 'incident' ? 'incident' : 'advisory'} ${o.id}: ${o.title}`, (o.impactDescription || '').trim());
+    }
+  }
+  return collect(out);
+}
+
+/* ---------- export ---------- */
+export function toCsv(findings, separator = ',') {
+  // A leading = + - @ would run as a formula in Excel
+  const cell = (v) => { const s = String(v ?? '').replace(/\r?\n/g, ' '); return `"${(/^[=+\-@\t]/.test(s) ? "'" + s : s).replace(/"/g, '""')}"`; };
+  const rows = findings.filter((f) => f.source !== 'sample').map((f) => [f.time, LEVELS[f.level], f.state === 'known' ? 'existed at the first check' : f.state, f.source, f.title, f.text, f.resolvedAt]);
+  return '\ufeff' + [['Time (UTC)', 'Level', 'State', 'Source', 'Finding', 'Details', 'Fixed (UTC)'], ...rows].map((r) => r.map(cell).join(separator)).join('\r\n') + '\r\n';
+}
+
 /* ---------- stored list ---------- */
 /* Returns {list, fresh, baselined}. fresh = findings that need a notification.
-   State findings (group, assignment, device) are resolved when the problem is gone; checked names the sources that really ran.
+   State findings are resolved when the problem is gone; checked names the sources that really ran ("connector", or "connector:apns" for a part of it).
+   A higher stage (30 days, 7 days, expired) reports a finding again, even if it was dismissed.
    A rule with onlyNew does not report what already exists at its first check. */
 export function mergeFindings(old, found, checked, config, baselined, now) {
   const byId = new Map(old.map((f) => [f.id, { ...f }])), seen = new Set(found.map((f) => f.id)), fresh = [];
@@ -229,9 +324,13 @@ export function mergeFindings(old, found, checked, config, baselined, now) {
       const item = { ...f, time: f.time || now, state: known ? 'known' : 'open' };
       byId.set(f.id, item);
       if (!known && f.level !== 'quiet') fresh.push(item);
-    } else byId.set(f.id, { ...prev, title: f.title, level: f.level, rule: f.rule, text: prev.by ? f.text + ' ' + prev.by : f.text });
+    } else {
+      const item = { ...prev, title: f.title, level: f.level, rule: f.rule, text: prev.by ? f.text + ' ' + prev.by : f.text, ...(f.stage ? { stage: f.stage } : {}) };
+      if (f.stage > (prev.stage || 0)) { item.state = 'open'; item.time = now; if (f.level !== 'quiet') fresh.push(item); }
+      byId.set(f.id, item);
+    }
   }
-  for (const f of byId.values()) if (f.source !== 'audit' && f.source !== 'sample' && checked.includes(f.source) && !seen.has(f.id) && f.state !== 'resolved') { f.state = 'resolved'; f.resolvedAt = now; }
+  for (const f of byId.values()) if (STATES.includes(f.source) && (checked.includes(f.source) || checked.includes(f.id.split(':', 2).join(':'))) && !seen.has(f.id) && f.state !== 'resolved') { f.state = 'resolved'; f.resolvedAt = now; }
   const all = [...byId.values()].sort((a, b) => (b.time || '').localeCompare(a.time || ''));
   // Audit entries and resolved findings are history: keep 300. Findings that still exist must stay, or they would be reported again.
   let history = 0;
@@ -249,6 +348,8 @@ export function scopesFor(config) {
     if (r.type === 'group') ['DeviceManagementManagedDevices.Read.All', 'GroupMember.Read.All', 'Device.Read.All'].forEach((x) => s.add(x));
     if (r.type === 'group' && r.author) s.add('AuditLog.Read.All');
     if (r.type === 'assignment') { s.add('GroupMember.Read.All'); if (r.objects.includes('app')) s.add('DeviceManagementApps.Read.All'); if (r.objects.some((o) => o !== 'app')) s.add('DeviceManagementConfiguration.Read.All'); }
+    if (r.type === 'connector') r.connectors.forEach((c) => s.add(CONNECTORS[c].scope));
+    if (r.type === 'request') r.requests.forEach((q) => s.add(REQUESTS[q].scope));
   }
   return [...s].sort();
 }
@@ -281,6 +382,12 @@ export function problems(config) {
       if (!Object.hasOwn(CONDITIONS, r.condition)) bad('unknown condition.');
       else if (CONDITIONS[r.condition].unit && !(Number(r.value) > 0)) bad('enter a number greater than 0.');
       if (!Array.isArray(r.platforms)) bad('the platforms are missing.');
+    } else if (r.type === 'connector') {
+      if (!Array.isArray(r.connectors) || !r.connectors.length || r.connectors.some((c) => !Object.hasOwn(CONNECTORS, c))) bad('select at least one connector.');
+      if (!(Number(r.expireDays) > 0)) bad('enter the days before the expiry date.');
+      if (!(Number(r.syncDays) >= 0)) bad('enter the days without contact, 0 turns this check off.');
+    } else if (r.type === 'request') {
+      if (!Array.isArray(r.requests) || !r.requests.length || r.requests.some((q) => !Object.hasOwn(REQUESTS, q))) bad('select at least one entry.');
     } else bad('unknown rule type.');
   });
   return out;
@@ -294,5 +401,7 @@ export function describe(r) {
   }
   if (r.type === 'group') return `A device in ${r.groups || '…'} ${{ number: 'has a primary user with another number', named: 'has a name like ' + (r.value || '…'), notNamed: 'has a name other than ' + (r.value || '…'), notManaged: 'is not in Intune' }[r.condition]}.`;
   if (r.type === 'assignment') return `${cap(or(r.objects.map((o) => OBJECTS[o])) || '…')}${{ any: '', numbered: ' of numbered users', named: ' named ' + (r.ownerValue || '…') }[r.owner]} assigned to ${or(r.targets.map((t) => (t === 'group' ? 'a group named ' + (r.targetValue || '…') : TARGETS[t]))) || '…'}.`;
+  if (r.type === 'connector') return `${or(r.connectors.map((c) => CONNECTORS[c].label)) || '…'}: expires within ${r.expireDays || '…'} days${Number(r.syncDays) > 0 ? `, no contact for ${r.syncDays} days` : ''} or has a problem.`;
+  if (r.type === 'request') return `${or(r.requests.map((q) => REQUESTS[q].label)) || '…'}.`;
   return `${r.platforms.length ? 'A device with ' + or(r.platforms) : 'A device'}${r.names && r.names !== '*' ? ' named ' + r.names : ''} ${CONDITIONS[r.condition].label.replace('…', r.value || '…')}.`;
 }

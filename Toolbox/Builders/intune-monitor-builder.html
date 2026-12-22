@@ -59,7 +59,8 @@ This page signs in nowhere and sends nothing: everything stays in your browser.<
   <legend>2. Rules</legend>
   <div id="rules"></div>
   <div class="actions"><button type="button" data-add="audit">Add audit log rule</button><button type="button" data-add="assignment">Add assignment rule</button>
-    <button type="button" data-add="device">Add device rule</button><button type="button" data-add="group">Add group rule</button></div>
+    <button type="button" data-add="device">Add device rule</button><button type="button" data-add="group">Add group rule</button>
+    <button type="button" data-add="connector">Add connector rule</button><button type="button" data-add="request">Add request rule</button></div>
 </fieldset>
 
 <fieldset>
@@ -85,7 +86,8 @@ This page signs in nowhere and sends nothing: everything stays in your browser.<
     <li>Enter tenant ID and client ID in the settings of the extension, then <strong>Save and sign in</strong>.</li>
   </ol>
   <p class="hint">Changed rules: load the new <code>monitor-rules.json</code> in the settings of the extension. If the permissions changed too, run the script of the new package with <code>-Update</code> first.
-    Limits: the browser must be running, the Intune audit log can lag by a few minutes, assignments are checked every 5 minutes.
+    Limits: the browser must be running, the Intune audit log can lag by a few minutes, assignments are checked every 5 minutes, connectors every hour.
+    For alerts while no browser runs, use a service such as Azure Monitor.
     Sources: <a href="https://learn.microsoft.com/graph/api/intune-auditing-auditevent-list">List auditEvents</a>,
     <a href="https://learn.microsoft.com/microsoft-edge/extensions/getting-started/extension-sideloading">Sideload an extension in Edge</a>,
     <a href="https://learn.microsoft.com/entra/identity-platform/v2-oauth2-auth-code-flow">Authorization code flow</a>.</p>
@@ -112,28 +114,34 @@ This page signs in nowhere and sends nothing: everything stays in your browser.<
     E = await import(url);
   } catch (e) { $('errors').innerHTML = '<li></li>'; $('errors').firstChild.textContent = 'The extension files could not be loaded. ' + e.message; $('zip').disabled = $('json').disabled = true; return; }
 
-  const TEMPLATES = {
-    admin: { name: 'Intune Monitor', interval: 5, lookbackHours: 4, prefixes: '', ignoreActors: '', rules: [
-      { type: 'audit', actions: ['wipe', 'retire', 'deleteDevice'], actor: 'any', object: 'any', level: 'high' },
-      { type: 'audit', actions: ['deletePolicy', 'deleteApp', 'deleteScript'], actor: 'any', object: 'any', level: 'high' },
-      { type: 'audit', actions: ['roles', 'approval'], actor: 'any', object: 'any', level: 'high' },
-      { type: 'audit', actions: ['changePolicy', 'assignment'], actor: 'any', object: 'any', level: 'quiet' },
-      { type: 'assignment', objects: ['policy', 'ring', 'compliance', 'app'], owner: 'any', targets: ['allDevices', 'allUsers'], level: 'normal', onlyNew: true },
-      { type: 'device', condition: 'noncompliant', platforms: ['Windows'], names: '*', level: 'normal', onlyNew: true }] },
-    training: { name: 'Class Monitor', interval: 1, lookbackHours: 4, prefixes: 'etc, student', ignoreActors: '', rules: [
-      { type: 'audit', actions: ['wipe', 'retire', 'deleteDevice', 'freshStart'], actor: 'numbered', object: 'foreign', level: 'high' },
-      { type: 'audit', actions: ['wipe', 'retire', 'deleteDevice', 'freshStart'], actor: 'numbered', object: 'any', level: 'quiet' },
-      { type: 'audit', actions: ['changePolicy', 'deletePolicy', 'changeApp', 'deleteApp', 'changeScript', 'deleteScript', 'assignment'], actor: 'numbered', object: 'foreign', level: 'high' },
-      { type: 'group', groups: 'Student{N}Devices', condition: 'number', author: true, level: 'high' },
-      { type: 'assignment', objects: ['policy', 'ring', 'compliance', 'app'], owner: 'numbered', targets: ['allDevices', 'allUsers', 'foreign'], level: 'high' }] },
-    empty: { name: 'Intune Monitor', interval: 5, lookbackHours: 4, prefixes: '', ignoreActors: '', rules: [] }
-  };
-  for (const t of Object.values(TEMPLATES)) t.rules = t.rules.map((r, i) => ({ id: 'r' + (i + 1), on: true, note: '', ...r }));
+const TEMPLATES = {
+  admin: { name: 'Intune Monitor', interval: 5, lookbackHours: 4, prefixes: '', ignoreActors: '', rules: [
+    { type: 'audit', actions: ['wipe', 'retire', 'deleteDevice'], actor: 'any', object: 'any', level: 'high' },
+    { type: 'audit', actions: ['deletePolicy', 'deleteApp', 'deleteScript'], actor: 'any', object: 'any', level: 'high' },
+    { type: 'audit', actions: ['roles', 'approval'], actor: 'any', object: 'any', level: 'high' },
+    { type: 'audit', actions: ['changePolicy', 'assignment'], actor: 'any', object: 'any', level: 'quiet' },
+    { type: 'assignment', objects: ['policy', 'ring', 'compliance', 'app'], owner: 'any', targets: ['allDevices', 'allUsers'], level: 'normal', onlyNew: true },
+    { type: 'device', condition: 'noncompliant', platforms: ['Windows'], names: '*', level: 'normal', onlyNew: true },
+    { type: 'connector', connectors: ['apns', 'vpp', 'ade', 'play', 'mtd', 'autopilot'], names: '*', expireDays: 30, syncDays: 3, level: 'high' },
+    { type: 'request', requests: ['approval', 'health'], level: 'normal' }] },
+  training: { name: 'Class Monitor', interval: 1, lookbackHours: 4, prefixes: 'etc, student', ignoreActors: '', rules: [
+    { type: 'audit', actions: ['wipe', 'retire', 'deleteDevice', 'freshStart'], actor: 'numbered', object: 'foreign', level: 'high' },
+    { type: 'audit', actions: ['wipe', 'retire', 'deleteDevice', 'freshStart'], actor: 'numbered', object: 'any', level: 'quiet' },
+    { type: 'audit', actions: ['changePolicy', 'deletePolicy', 'changeApp', 'deleteApp', 'changeScript', 'deleteScript', 'assignment'], actor: 'numbered', object: 'foreign', level: 'high' },
+    { type: 'group', groups: 'Student{N}Devices', condition: 'number', author: true, level: 'high' },
+    { type: 'assignment', objects: ['policy', 'ring', 'compliance', 'app'], owner: 'numbered', targets: ['allDevices', 'allUsers', 'foreign'], level: 'high' },
+    { type: 'connector', connectors: ['apns', 'vpp', 'ade', 'play', 'mtd', 'autopilot'], names: '*', expireDays: 30, syncDays: 3, level: 'normal' }] },
+  empty: { name: 'Intune Monitor', interval: 5, lookbackHours: 4, prefixes: '', ignoreActors: '', rules: [] }
+};
+for (const t of Object.values(TEMPLATES)) t.rules = t.rules.map((r, i) => ({ id: 'r' + (i + 1), on: true, note: '', ...r }));
+
 
   const DEFAULTS = {
     audit: { actions: ['wipe'], actor: 'any', actorValue: '', object: 'any', objectValue: '' },
     assignment: { objects: ['policy'], owner: 'any', ownerValue: '', targets: ['allDevices'], targetValue: '', onlyNew: true },
     device: { condition: 'noncompliant', value: '', platforms: ['Windows'], names: '*', onlyNew: true },
+    connector: { connectors: ['apns', 'vpp', 'ade'], names: '*', expireDays: 30, syncDays: 3, onlyNew: false },
+    request: { requests: ['approval'], onlyNew: false },
     group: { groups: '', condition: 'named', value: '', author: false, onlyNew: false } };
   const KEY = 'intune-monitor-builder';
   const copy = (o) => JSON.parse(JSON.stringify(o));
@@ -180,9 +188,14 @@ This page signs in nowhere and sends nothing: everything stays in your browser.<
     group: (r) => [row(
       field('Group name', input(r, 'groups', 'Kiosk*'), '{N} = number, e.g. Student{N}Devices'),
       field('Report a device that', select(r, 'condition', { named: 'is named', notNamed: 'is not named', notManaged: 'is not in Intune', number: 'belongs to a user with another number' }, true)),
-      /named/i.test(r.condition) && field('Device names', input(r, 'value', 'KIOSK-*'))), check(r, 'author', 'Name the account that added the device (needs AuditLog.Read.All)')]
+      /named/i.test(r.condition) && field('Device names', input(r, 'value', 'KIOSK-*'))), check(r, 'author', 'Name the account that added the device (needs AuditLog.Read.All)')],
+    connector: (r) => [picks('Check', r, 'connectors', E.CONNECTORS, true), row(
+      field('Expires within', input(r, 'expireDays', '30', 'number'), 'days; again 7 days before and after expiry'),
+      field('No contact for', input(r, 'syncDays', '3', 'number'), 'days, 0 = off'),
+      r.connectors.includes('appCreds') && field('App names', input(r, 'names', '*')))],
+    request: (r) => [picks('Report when', r, 'requests', E.REQUESTS)]
   };
-  const KIND = { audit: 'Audit log', assignment: 'Assignment', device: 'Device', group: 'Group' };
+  const KIND = { audit: 'Audit log', assignment: 'Assignment', device: 'Device', group: 'Group', connector: 'Connector', request: 'Request' };
 
   function card(r, i) {
     const on = el('input', { type: 'checkbox', checked: r.on });
@@ -213,6 +226,9 @@ This page signs in nowhere and sends nothing: everything stays in your browser.<
     const allDevices = { target: { '@odata.type': '#microsoft.graph.allDevicesAssignmentTarget' } }, allUsers = { target: { '@odata.type': '#microsoft.graph.allLicensedUsersAssignmentTarget' } }, group = (groupId) => ({ target: { '@odata.type': '#microsoft.graph.groupAssignmentTarget', groupId } });
     const assign = (text, name, kind, a, g) => ({ text, run: () => E.checkAssignments([{ id: name, name, kind, assignments: [a] }], { g: g || '' }, {}, config) });
     const device = (text, more) => ({ text, run: () => E.checkDevices([dev('s', 'PC-0815', u1, more)], config, now) });
+    const inDays = (d) => new Date(now + d * 864e5 + 36e5).toISOString();
+    const connector = (text, kind, body) => ({ text, run: () => E.checkConnectors(E.connectorRows(kind, body), config, now) });
+    const request = (text, kind, o) => ({ text, run: () => E.checkRequests({ [kind]: [{ id: 'q', ...o }] }, config) });
     const out = [
       audit(`${u1} wipes the own device ${d1.deviceName}`, u1, 'wipe ManagedDevice', 'wipe', 'd1'),
       audit(`${u1} wipes ${d2.deviceName}, the device of ${u2}`, u1, 'wipe ManagedDevice', 'wipe', 'd2'),
@@ -227,7 +243,14 @@ This page signs in nowhere and sends nothing: everything stays in your browser.<
       assign('The app "7-Zip" is assigned to All users', '7-Zip', 'app', allUsers),
       assign(`The update ring "${u1}-Ring" is assigned to the group "${u2} devices"`, u1 + '-Ring', 'ring', group('g'), u2 + ' devices'),
       device('PC-0815 is noncompliant', { complianceState: 'noncompliant' }), device('PC-0815 last synced 10 days ago', { lastSyncDateTime: at(240) }),
-      device('PC-0815 is not encrypted', { isEncrypted: false }), device('PC-0815 has 3 GB free', { freeStorageSpaceInBytes: 3 * 2 ** 30 })];
+      device('PC-0815 is not encrypted', { isEncrypted: false }), device('PC-0815 has 3 GB free', { freeStorageSpaceInBytes: 3 * 2 ** 30 }),
+      connector('The Apple MDM push certificate expires in 20 days', 'apns', { expirationDateTime: inDays(20) }),
+      connector('The ADE token "iPads" expired yesterday', 'ade', { value: [{ id: 't', tokenName: 'iPads', tokenExpirationDateTime: inDays(-1.5) }] }),
+      connector('Defender for Endpoint had no contact for 5 days', 'mtd', { value: [{ id: 'm', partnerState: 'enabled', lastHeartbeatDateTime: at(121) }] }),
+      connector('A secret of the app "Backup" expires in 10 days', 'appCreds', { value: [{ id: 'a', displayName: 'Backup', passwordCredentials: [{ keyId: 'k', endDateTime: inDays(10) }] }] }),
+      request(`${u1} waits for a second admin to approve a script`, 'approval', { status: 'needsApproval', payloadOperation: 'Create', payloadName: 'Set-Wallpaper' }),
+      request(`${u1} asks to run setup.exe elevated`, 'elevation', { status: 'pending', requestedByUserPrincipalName: up(u1) }),
+      request('Microsoft reports an open Intune incident', 'health', { classification: 'incident', title: 'Delayed check-ins' })];
     for (const g of new Set(config.rules.filter((r) => r.on && r.type === 'group' && r.groups.trim()).map((r) => r.groups.trim().replace(/\{N\}/gi, '1').replace(/\*/g, 'A')))) for (const d of [d2, kiosk]) out.push({ text: `${d.deviceName} is a member of ${g}`, run: () => E.checkGroups([{ id: 'g', displayName: g, members: [{ id: d.id, deviceId: 'aad-' + d.id, displayName: d.deviceName }] }], [d1, d2, kiosk], config) });
     return out;
   }

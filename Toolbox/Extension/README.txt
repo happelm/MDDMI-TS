@@ -15,10 +15,19 @@ Change the rules
 Build them again in the builder and load monitor-rules.json in the settings. If the builder shows other permissions
 than before, run New-MonitorApp.ps1 of the new package with -Update first.
 
+Update the extension
+Extract the new package over the old folder and select Reload on the extensions page. IDs and findings stay.
+A rule file loaded in the settings stays active until you select "Use the rules of the package".
+
+Presentation mode (in the popup)
+No notifications and no bar in the admin center for 4 hours, only the number on the icon. For a shared screen.
+
 Limits
 - The browser must be running. After a restart or after 24 hours the extension signs in silently if it can;
   otherwise the icon shows "!".
-- The Intune audit log can lag by a few minutes. Assignments are checked every 5 minutes.
+- The Intune audit log can lag by a few minutes. Assignments are checked every 5 minutes,
+  connectors and tokens every hour. "Check now" reads everything.
+- For alerts while no browser runs, use Azure Monitor or another service.
 
 Remove
 Delete the app registration and remove the extension.

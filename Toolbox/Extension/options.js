@@ -1,4 +1,4 @@
-import { describe, scopesFor, LEVELS } from './engine.js';
+import { toCsv, describe, scopesFor, LEVELS } from './engine.js';
 const $ = (id) => document.getElementById(id);
 const GUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const say = (text, bad) => { $('msg').textContent = text; $('msg').className = bad ? 'error' : 'muted'; };
@@ -35,6 +35,16 @@ $('file').addEventListener('change', async () => {
 });
 $('packaged').addEventListener('click', () => run('rules', null, 'The rules of the package are active.'));
 $('sample').addEventListener('click', () => run('sample', undefined, 'Two sample findings created. Reload the Intune admin center to see the bar.'));
+$('csv').addEventListener('click', async () => {
+  const { findings = [] } = await chrome.storage.local.get('findings');
+  // Excel expects a semicolon where the comma is the decimal separator
+  const text = toCsv(findings, (1.5).toLocaleString().includes(',') ? ';' : ','), a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv' }));
+  a.download = `intune-findings-${new Date().toISOString().slice(0, 10)}.csv`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  say(findings.length ? 'Exported. The file contains names of users and devices.' : 'Exported. There are no findings yet.');
+});
 $('signout').addEventListener('click', () => run('signOut', undefined, 'Signed out and paused.'));
 $('reset').addEventListener('click', () => run('reset', undefined, 'Findings and memory cleared.'));
 draw(true).catch((e) => say(e.message, true));
