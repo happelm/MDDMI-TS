@@ -9,7 +9,7 @@ This policy applies to the Microsoft Edge extension "Tenant Monitor for Microsof
 
 ## What the extension reads
 
-After you sign in, the extension reads Microsoft Graph with your account and with the read permissions that you or your admin granted. Depending on your rules, this includes names of users and devices, group members, policies, apps, assignments, audit log entries, connector and token status, and waiting requests. It never writes to your tenant. It does not read web pages, browsing history or passwords.
+After you sign in, the extension reads Microsoft Graph with your account and with the read permissions that you or your admin granted. Depending on your rules, this includes names of users and devices, group members, policies, apps, assignments, audit log entries, connector and token status, and waiting requests. It never writes to your tenant. It does not read the content of web pages, browsing history or passwords. A small script in the Intune admin center only notices your first click, to open the side panel if you turned that on.
 
 ## Where the data goes
 

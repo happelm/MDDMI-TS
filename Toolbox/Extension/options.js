@@ -15,12 +15,14 @@ async function draw(fields) {
     return li;
   }));
   $('notify').value = s.notify;
+  $('autoOpen').checked = s.autoOpen;
   demo = s.demo;
   $('demo').textContent = demo ? 'End demo' : 'Show demo data';
   $('scopes').textContent = scopesFor(s.config).join(', ');
 }
 $('notify').append(...Object.entries(NOTIFY).map(([v, t]) => new Option(t, v)));
 $('notify').addEventListener('change', () => run('notify', $('notify').value, 'Saved.'));
+$('autoOpen').addEventListener('change', () => run('autoOpen', $('autoOpen').checked, 'Saved. It works after the next reload of the admin center.'));
 $('name').textContent = document.title = chrome.runtime.getManifest().name;
 $('command').textContent = `.\\New-MonitorApp.ps1 -TenantId <tenant ID> -RedirectUri ${chrome.identity.getRedirectURL()}`;
 $('save').addEventListener('click', () => {

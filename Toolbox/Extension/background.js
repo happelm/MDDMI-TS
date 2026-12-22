@@ -9,13 +9,13 @@ const local = chrome.storage.local;
 let running = false;
 chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });   // a click on the icon opens and closes the panel
 
-// settings = { tenantId, clientId, paused, demo, notify }; config = rules. Both start with the values that the builder wrote into config.json.
+// settings = { tenantId, clientId, paused, demo, notify, autoOpen }; config = rules. Both start with the values that the builder wrote into config.json.
 let shipped;
 const packaged = async () => (shipped ||= await (await fetch(chrome.runtime.getURL('config.json'))).json());
 async function settings() {
   const s = await local.get(['settings', 'config']), p = await packaged();
   const config = s.config && !problems(s.config).length ? s.config : p.config;
-  return { tenantId: p.tenantId || '', clientId: p.clientId || '', paused: false, demo: false, notify: config.notify || 'off', ...(s.settings || {}), config };
+  return { tenantId: p.tenantId || '', clientId: p.clientId || '', paused: false, demo: false, autoOpen: false, notify: config.notify || 'off', ...(s.settings || {}), config };
 }
 
 async function graph(cfg, path, options = {}, retried = false) {
@@ -113,7 +113,7 @@ async function addAuthors(cfg, list) {
     const hit = log.filter((e) => JSON.stringify(e.targetResources).includes(f.memberId) && JSON.stringify(e.targetResources).includes(f.groupId))
       .sort((a, b) => b.activityDateTime.localeCompare(a.activityDateTime))[0];
     const who = hit && hit.initiatedBy && ((hit.initiatedBy.user && hit.initiatedBy.user.userPrincipalName) || (hit.initiatedBy.app && hit.initiatedBy.app.displayName));
-    if (who) { f.by = `Added by ${shortUser(who)}.`; f.text += ' ' + f.by; }
+    if (who) { f.who = shortUser(who); f.by = `Added by ${f.who}.`; f.text += ' ' + f.by; }
   }
 }
 
@@ -247,6 +247,7 @@ const COMMANDS = {
   async signOut() { await chrome.storage.session.remove('token'); await store({ paused: true }); await local.set({ status: {} }); await badge(); },
   async pause(on) { await store({ paused: !!on }); if (!on) await poll(); },
   async notify(value) { if (!Object.hasOwn(NOTIFY, value)) throw new Error('Unknown value.'); await store({ notify: value }); if (value === 'off') await clearNotes(); },
+  async autoOpen(on) { await store({ autoOpen: !!on }); },
   async info() { const { config, ...s } = await settings(); return { ...s, config }; },
   async connect(v) {
     const old = await settings();
@@ -286,6 +287,8 @@ const COMMANDS = {
   }
 };
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
+  // From open.js in the portal. No await before open(): the browser accepts it only directly after the click.
+  if (m && m.cmd === 'openPanel' && sender.tab) { chrome.sidePanel.open({ windowId: sender.tab.windowId }).catch(() => {}); return false; }
   const fromExtension = (sender.url || '').startsWith(chrome.runtime.getURL(''));
   if (!m || !Object.hasOwn(COMMANDS, m.cmd) || !fromExtension) return false;
   COMMANDS[m.cmd](m.arg).then((data) => reply({ ok: true, data }), (e) => reply({ ok: false, error: e.message }));

@@ -4,7 +4,8 @@ Install
 1. Extract the ZIP to a folder that stays there. The browser runs the extension from it.
 2. Edge: open edge://extensions (Chrome: chrome://extensions) and turn on Developer mode.
 3. Select "Load unpacked" and choose the folder with manifest.json. The settings open.
-4. Pin the icon to the toolbar. A click opens and closes the side panel.
+4. Pin the icon to the toolbar. A click or Alt+Shift+M opens and closes the side panel.
+   The settings can open it with your first click in the Intune admin center.
    "Try it with demo data" in the panel works without a tenant.
 
 Connect

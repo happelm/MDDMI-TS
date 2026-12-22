@@ -21,7 +21,9 @@ label { display: block; margin: 12px 0; } select { display: block; margin-top: 4
 <p class="muted">To change the rules, build them in the builder and load <code>monitor-rules.json</code> here. New permissions need another run of the script with <code>-Update</code>.</p>
 <div class="row"><button id="load">Load rule file</button><button id="packaged">Use the built-in rules</button><input type="file" id="file" accept=".json,application/json" hidden></div>
 </section>
-<section><h2>Display</h2><label>Windows notifications<select id="notify"></select></label>
+<section><h2>Display</h2><label><input type="checkbox" id="autoOpen"> Open the side panel with my first click in the Intune admin center</label>
+<p class="muted">Edge and Chrome open a side panel only after a click. Shortcut for the icon: Alt+Shift+M.</p>
+<label>Windows notifications<select id="notify"></select></label>
 <p class="muted">The side panel shows all findings in any case. The number on the icon counts the open ones, except "List only".</p></section>
 <section><h2>Findings</h2><p class="muted">The demo runs your rules on made-up data, without a tenant. It replaces the current findings until you end it.</p>
 <div class="row"><button id="demo"></button><button id="csv">Export as CSV</button><button id="reset">Clear findings and check again</button></div></section>

@@ -150,7 +150,7 @@ export function checkAudit(events, memory, config) {
         : !name ? `The audit log carries no name, only the ID ${res.resourceId}.`
         : r.object === 'foreign' ? (owner !== null ? `It belongs to number ${owner}.` : 'It carries no number, maybe an object of the admin.')
         : `${type}.`;
-      out.push({ id: 'audit:' + e.id, source: 'audit', rule: r.id, level: unsure && r.level === 'high' ? 'normal' : r.level, time: e.activityDateTime, link: '',
+      out.push({ id: 'audit:' + e.id, source: 'audit', rule: r.id, level: unsure && r.level === 'high' ? 'normal' : r.level, time: e.activityDateTime, link: '', who: shortUser(actor), area: a.group.toLowerCase(),
         title: `${shortUser(actor)} ${a.device || a.verb} ${isDevice ? name || 'an unknown device' : name ? `"${name}"` : 'an object without a name'}`, text: detail + note(r) });
     }
   }
@@ -187,7 +187,7 @@ export function checkGroups(groups, devices, config) {
           if (dev) continue;
           title = `${name} in ${g.displayName} is not in Intune`; text = 'The Entra device has no Intune device.';
         }
-        out.push({ id: `group:${g.id}:${m.id}`, source: 'group', rule: r.id, level: r.level, title, text: text + note(r), link: groupLink(g.id), groupId: g.id, memberId: m.id });
+        out.push({ id: `group:${g.id}:${m.id}`, source: 'group', rule: r.id, level: r.level, title, text: text + note(r), link: groupLink(g.id), who: dev && dev.userPrincipalName ? shortUser(dev.userPrincipalName) : '', groupId: g.id, memberId: m.id });
       }
     }
   }
@@ -233,7 +233,7 @@ export function checkDevices(devices, config, now) {
       if (r.platforms.length && !r.platforms.some((p) => (d.operatingSystem || '').toLowerCase().startsWith(p.toLowerCase()))) continue;
       if (!name(d.deviceName) || !c.test(d, Number(r.value) || 0, now)) continue;
       out.push({ id: `device:${r.condition}:${d.id}`, source: 'device', rule: r.id, level: r.level, title: `${d.deviceName} ${c.label.replace('…', r.value)}`,
-        text: `${c.text(d)} Primary user ${d.userPrincipalName ? shortUser(d.userPrincipalName) : 'none'}.` + note(r), link: deviceLink(d.id) });
+        text: `${c.text(d)} Primary user ${d.userPrincipalName ? shortUser(d.userPrincipalName) : 'none'}.` + note(r), link: deviceLink(d.id), who: d.userPrincipalName ? shortUser(d.userPrincipalName) : '' });
     }
   }
   return collect(out);
@@ -291,13 +291,13 @@ export function checkConnectors(rows, config, now) {
 export function checkRequests(data, config) {
   const out = [], until = (t) => (t ? ` It ends ${t.slice(0, 16).replace('T', ' ')} UTC.` : ''), why = (t) => (t ? `Reason: ${t.trim()}.` : 'No reason given.');
   for (const r of active(config, 'request')) {
-    const add = (kind, o, time, title, text) => out.push({ id: `request:${kind}:${o.id}`, source: 'request', rule: r.id, level: r.level, time, title, text: text + note(r), link: '' });
+    const add = (kind, o, time, title, text, who) => out.push({ id: `request:${kind}:${o.id}`, source: 'request', rule: r.id, level: r.level, time, title, text: text + note(r), link: '', who: who ? shortUser(who) : '' });
     if (r.requests.includes('approval')) for (const o of data.approval || []) {
       const u = (o.requestor && o.requestor.user) || {}, app = (o.requestor && o.requestor.application) || {};
-      if (o.status === 'needsApproval') add('approval', o, o.requestDateTime, `${u.Upn || u.displayName ? shortUser(u.Upn || u.displayName) : app.displayName || 'Someone'} waits for approval: ${(o.payloadOperation || 'change').toLowerCase()} "${o.payloadName || o.id}"`, why(o.requestJustification) + until(o.expirationDateTime));
+      if (o.status === 'needsApproval') add('approval', o, o.requestDateTime, `${u.Upn || u.displayName ? shortUser(u.Upn || u.displayName) : app.displayName || 'Someone'} waits for approval: ${(o.payloadOperation || 'change').toLowerCase()} "${o.payloadName || o.id}"`, why(o.requestJustification) + until(o.expirationDateTime), u.Upn || u.displayName);
     }
     if (r.requests.includes('elevation')) for (const o of data.elevation || []) {
-      if (o.status === 'pending') add('elevation', o, o.requestCreatedDateTime, `${shortUser(o.requestedByUserPrincipalName)} asks to run ${(o.applicationDetail && o.applicationDetail.fileName) || 'a file'} elevated`, why(o.requestJustification) + until(o.requestExpiryDateTime));
+      if (o.status === 'pending') add('elevation', o, o.requestCreatedDateTime, `${shortUser(o.requestedByUserPrincipalName)} asks to run ${(o.applicationDetail && o.applicationDetail.fileName) || 'a file'} elevated`, why(o.requestJustification) + until(o.requestExpiryDateTime), o.requestedByUserPrincipalName);
     }
     if (r.requests.includes('health')) for (const o of data.health || []) {
       if (!o.isResolved) add('health', o, o.startDateTime, `Intune ${o.classification === 'incident' ? 'incident' : 'advisory'} ${o.id}: ${o.title}`, (o.impactDescription || '').trim());
