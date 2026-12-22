@@ -4,6 +4,8 @@ What it shows
 Tabs for apps, policies, devices, security and service. "New in the last 24 hours" is what the number on the icon counts,
 "Open for longer" is everything that still exists. A finding with a number of devices comes back when it grows,
 even if you dismissed it. Click the device names to see all of them with the reason.
+Links open in the tab with the Intune admin center. Ctrl+click opens a new tab. Reload the admin center once after you
+installed or updated the extension.
 
 Install
 1. Extract the ZIP to a folder that stays there. The browser runs the extension from it.

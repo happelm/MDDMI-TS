@@ -69,7 +69,6 @@ export const CHECKS = {
   autopilot: { group: 'Devices', tab: 'devices', label: 'Autopilot deployment failed', scopes: [DEVICES] },
   remediations: { group: 'Devices', tab: 'devices', label: 'Remediation does not help', scopes: [SCRIPTS] },
   scripts: { group: 'Devices', tab: 'devices', label: 'Platform script failed', scopes: [SCRIPTS] },
-  updates: { group: 'Devices', tab: 'devices', label: 'Windows update policy with errors', scopes: [CONFIGURATION] },
   actions: { group: 'Devices', tab: 'devices', label: 'Remote action failed or waits for more than a day', scopes: [DEVICES] },
   stale: { group: 'Devices', tab: 'devices', label: 'Device without contact', scopes: [DEVICES] },
   defender: { group: 'Security', tab: 'security', label: 'Defender is off or outdated', scopes: [DEVICES, CONFIGURATION] },
@@ -390,7 +389,6 @@ const READ = {
     const devices = all.filter((d) => d.failed);   // a later run that worked ends the failure
     return { key: row.id, title: `Script "${row.displayName}" fails on ${on(devices.length)}`, text: commonReason(devices) || 'Intune reports no output.', count: devices.length, devices };
   }),
-  updates: (data) => data.filter((r) => r.NumberOfDevicesWithErrors > 0).map((r) => ({ key: r.PolicyId, title: `${r.kind} "${r.PolicyName}" has errors on ${on(r.NumberOfDevicesWithErrors)}`, text: 'The devices are in the Windows update reports.', count: r.NumberOfDevicesWithErrors, devices: [] })),
   actions: (data, ctx) => {
     const exists = new Map(ctx.devices.map((d) => [d.id, d])), groups = new Map();
     for (const a of data) {
@@ -512,6 +510,13 @@ export function scopesFor(config) {
   }
   return [...s].sort();
 }
+// Rules saved with an older version: the update reports need DeviceManagementConfiguration.ReadWrite.All, so that check is gone
+export function current(config) {
+  if (!config || !Array.isArray(config.rules)) return config;
+  const rules = config.rules.map((r) => (r && r.type === 'failure' && Array.isArray(r.checks) ? { ...r, checks: r.checks.filter((c) => c !== 'updates') } : r));
+  return { ...config, rules: rules.filter((r, i) => r === config.rules[i] || r.checks.length || !config.rules[i].checks.length) };
+}
+
 export function problems(config) {
   const out = [];
   if (!config || !Array.isArray(config.rules)) return ['This is not a rule file of the Intune monitor.'];

@@ -6,3 +6,9 @@ chrome.storage.local.get('settings').then(({ settings }) => {
   if (!settings || !settings.autoOpen) return;
   window.addEventListener('click', () => { chrome.runtime.sendMessage({ cmd: 'openPanel' }).catch(() => {}); }, { capture: true, once: true });
 });
+// A click on a finding: go to the object in this tab. Only the part after # changes, so the admin center does not load again.
+chrome.runtime.onMessage.addListener((m, sender, reply) => {
+  if (!m || m.cmd !== 'go' || !/^#view\//.test(m.hash)) return;
+  location.hash = m.hash;
+  reply(true);
+});

@@ -118,13 +118,13 @@ This page signs in nowhere and sends nothing: everything stays in your browser.<
 
 const TEMPLATES = {
   admin: { name: 'Intune Monitor', interval: 5, lookbackHours: 4, prefixes: '', ignoreActors: '', notify: 'off', rules: [
-    { type: 'failure', checks: ['apps', 'policies', 'scripts', 'remediations', 'updates'], days: 14, highFrom: 3, level: 'normal' },
+    { type: 'failure', checks: ['apps', 'policies', 'scripts', 'remediations'], days: 14, highFrom: 3, level: 'normal' },
     { type: 'failure', checks: ['conflicts', 'autopilot', 'defender', 'malware'], days: 7, highFrom: 0, level: 'high' },
     { type: 'failure', checks: ['compliance', 'actions', 'stale', 'laps', 'bitlocker'], days: 14, highFrom: 0, level: 'normal' },
     { type: 'connector', connectors: ['apns', 'vpp', 'ade', 'play', 'mtd', 'autopilot'], names: '*', expireDays: 30, syncDays: 3, level: 'high' },
     { type: 'request', requests: ['approval', 'health'], level: 'normal' }] },
   changes: { name: 'Intune Monitor', interval: 5, lookbackHours: 4, prefixes: '', ignoreActors: '', notify: 'off', rules: [
-    { type: 'failure', checks: ['apps', 'policies', 'scripts', 'remediations', 'updates'], days: 14, highFrom: 3, level: 'normal' },
+    { type: 'failure', checks: ['apps', 'policies', 'scripts', 'remediations'], days: 14, highFrom: 3, level: 'normal' },
     { type: 'failure', checks: ['conflicts', 'autopilot', 'defender', 'malware'], days: 7, highFrom: 0, level: 'high' },
     { type: 'failure', checks: ['compliance', 'actions', 'stale', 'laps', 'bitlocker'], days: 14, highFrom: 0, level: 'normal' },
     { type: 'connector', connectors: ['apns', 'vpp', 'ade', 'play', 'mtd', 'autopilot'], names: '*', expireDays: 30, syncDays: 3, level: 'high' },
@@ -149,7 +149,7 @@ for (const t of Object.values(TEMPLATES)) t.rules = t.rules.map((r, i) => ({ id:
   const KEY = 'intune-monitor-builder';
   const copy = (o) => JSON.parse(JSON.stringify(o));
   const full = (r) => ({ on: true, note: '', level: 'normal', ...copy(DEFAULTS[r.type] || {}), ...r });
-  const load = (c) => ({ ...copy(TEMPLATES.empty), ...copy(c), rules: c.rules.map(full) });
+  const load = (saved) => { const c = E.current(saved); return { ...copy(TEMPLATES.empty), ...copy(c), rules: c.rules.map(full) }; };
   let config = load(TEMPLATES.admin);
   try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && Array.isArray(s.rules)) config = load(s); } catch { /* start with the template */ }
 

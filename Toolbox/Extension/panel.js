@@ -134,6 +134,13 @@ async function draw() {
 }
 for (const id of ['fresh', 'older']) $(id).querySelector('button').addEventListener('click', () => send('dismiss', shown[id].map((f) => f.id)));
 $('filter').addEventListener('input', draw);
+// Opens in the tab with the admin center. Ctrl, Shift or the middle button still open a new tab.
+document.addEventListener('click', (e) => {
+  const a = e.target.closest('a[href]');
+  if (!a || !isOwnLink(a.href) || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  e.preventDefault();
+  send('open', a.href);
+});
 send('wake');
 $('signin').addEventListener('click', () => send('signIn'));
 $('demo').addEventListener('click', () => send('demo', true));

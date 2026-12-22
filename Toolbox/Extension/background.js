@@ -1,4 +1,4 @@
-import { checkAudit, checkGroups, checkAssignments, checkDevices, checkConnectors, checkRequests, checkFailures, connectorRows, table, CHECKS, mergeFindings, CONNECTORS, NOTIFY, STATES, groupPattern, problems, scopesFor, shortUser } from './engine.js';
+import { current, checkAudit, checkGroups, checkAssignments, checkDevices, checkConnectors, checkRequests, checkFailures, connectorRows, table, CHECKS, mergeFindings, CONNECTORS, NOTIFY, STATES, groupPattern, problems, scopesFor, shortUser } from './engine.js';
 import { getToken, signIn, SignInNeeded } from './auth.js';
 import { demoGraph } from './demo.js';
 
@@ -15,7 +15,7 @@ let shipped;
 const packaged = async () => (shipped ||= await (await fetch(chrome.runtime.getURL('config.json'))).json());
 async function settings() {
   const s = await local.get(['settings', 'config']), p = await packaged();
-  const config = s.config && !problems(s.config).length ? s.config : p.config;
+  const own = current(s.config), config = own && !problems(own).length ? own : p.config;
   return { tenantId: p.tenantId || '', clientId: p.clientId || '', paused: false, demo: false, autoOpen: false, notify: config.notify || 'off', ...(s.settings || {}), config };
 }
 
@@ -29,7 +29,10 @@ async function graph(cfg, path, options = {}, retried = false) {
   if (r.status === 401 && !retried) return graph(cfg, path, options, true);
   if (!r.ok) {
     const j = await r.json().catch(() => ({}));
-    const err = new Error(`Graph ${r.status} for ${new URL(url).pathname.replace('/beta/', '')}: ${(j.error && j.error.message || '').slice(0, 200)}`);
+    // Intune wraps its message in JSON and adds IDs of the request
+    let text = (j.error && j.error.message) || '';
+    try { text = JSON.parse(text).Message || text; } catch { /* plain text */ }
+    const err = new Error(`Graph ${r.status} for ${new URL(url).pathname.replace('/beta/', '')}: ${text.split(' - Operation ID')[0].slice(0, 300)}`);
     err.status = r.status;
     if (r.status === 429) err.retryAfter = Number(r.headers.get('Retry-After')) || 60;
     throw err;
@@ -137,7 +140,6 @@ async function withRuns(cfg, rows, type) {
   const bodies = await batch(cfg, rows.map((r) => ({ method: 'GET', url: `/deviceManagement/${type}/${r.id}/deviceRunStates?$expand=managedDevice($select=id,deviceName,userPrincipalName)` })));
   return Promise.all(rows.map(async (row, i) => ({ row, rows: [...bodies[i].value, ...(bodies[i]['@odata.nextLink'] ? await graphAll(cfg, bodies[i]['@odata.nextLink']) : [])] })));
 }
-const UPDATE_REPORTS = { 'Feature update policy': 'getWindowsUpdateAlertSummaryReport', 'Expedited update policy': 'getWindowsQualityUpdateAlertSummaryReport', 'Driver update policy': 'getWindowsDriverUpdateAlertSummaryReport' };
 const most = (column) => (a, b) => b[column] - a[column];
 const configuration = async (cfg, column) => withDevices(cfg, (await report(cfg, 'getConfigurationPolicyNonComplianceSummaryReport')).filter((r) => r[column] > 0).sort(most(column)), 'getConfigurationPolicyNonComplianceReport', 'PolicyId');
 const FAILURE_SOURCES = {
@@ -148,7 +150,6 @@ const FAILURE_SOURCES = {
   autopilot: (cfg) => graphAll(cfg, "deviceManagement/autopilotEvents?$filter=deploymentState eq 'failure'"),
   remediations: async (cfg) => withRuns(cfg, (await graphAll(cfg, 'deviceManagement/deviceHealthScripts?$expand=runSummary&$select=id,displayName,runSummary')).filter(({ runSummary: s }) => s && (s.issueReoccurredDeviceCount || s.remediationScriptErrorDeviceCount || s.detectionScriptErrorDeviceCount)), 'deviceHealthScripts'),
   scripts: async (cfg) => withRuns(cfg, await graphAll(cfg, 'deviceManagement/deviceManagementScripts?$select=id,displayName'), 'deviceManagementScripts'),
-  updates: async (cfg) => { const out = []; for (const [kind, name] of Object.entries(UPDATE_REPORTS)) out.push(...(await report(cfg, name)).map((r) => ({ ...r, kind }))); return out; },
   actions: async (cfg) => { const out = []; for (const s of ['pending', 'active', 'failed']) out.push(...await graphAll(cfg, `deviceManagement/remoteActionAudits?$filter=actionState eq '${s}'`)); return out; },
   stale: async () => [],   // the device list is enough
   defender: (cfg) => report(cfg, 'getUnhealthyDefenderAgentsReport'),
@@ -293,10 +294,23 @@ chrome.runtime.onStartup.addListener(async () => { await setAlarm(); await badge
 chrome.alarms.onAlarm.addListener((a) => { if (a.name === 'poll') poll(); });
 
 const isOwnLink = (u) => /^https:\/\/(intune|entra)\.microsoft\.com\//.test(u || '');
+// Uses the open admin center: the current tab first, then another one in the window. A new tab only if there is none.
+async function openLink(url) {
+  if (!isOwnLink(url)) return;
+  const { origin, hash } = new URL(url);
+  if (origin === 'https://intune.microsoft.com' && hash) {
+    const tabs = await chrome.tabs.query({ lastFocusedWindow: true });
+    for (const t of tabs.sort((a, b) => b.active - a.active)) {
+      // Only open.js answers, and it runs only in the admin center
+      if (await chrome.tabs.sendMessage(t.id, { cmd: 'go', hash }, { frameId: 0 }).catch(() => false)) { await chrome.tabs.update(t.id, { active: true }); return; }
+    }
+  }
+  await chrome.tabs.create({ url });
+}
 chrome.notifications.onClicked.addListener(async (id) => {
   const { findings = [] } = await local.get('findings');
   const f = findings.find((x) => x.id === id);
-  await chrome.tabs.create({ url: f && isOwnLink(f.link) ? f.link : 'https://intune.microsoft.com/' });
+  await openLink(f && isOwnLink(f.link) ? f.link : 'https://intune.microsoft.com/');
   chrome.notifications.clear(id);
 });
 
@@ -319,6 +333,7 @@ const COMMANDS = {
   },
   async pause(on) { await store({ paused: !!on }); if (!on) await poll(); },
   async notify(value) { if (!Object.hasOwn(NOTIFY, value)) throw new Error('Unknown value.'); await store({ notify: value }); if (value === 'off') await clearNotes(); },
+  async open(url) { await openLink(url); },
   async autoOpen(on) { await store({ autoOpen: !!on }); },
   async info() { const { config, ...s } = await settings(); return { ...s, config }; },
   async connect(v) {
@@ -329,6 +344,7 @@ const COMMANDS = {
     await COMMANDS.signIn();
   },
   async rules(config) {   // new rule file from the builder, or null for the rules in the package
+    config = current(config);
     if (config) { const p = problems(config); if (p.length) throw new Error(p.join(' ')); }
     const before = scopesFor((await settings()).config).join();
     await (config ? local.set({ config }) : local.remove('config'));
