@@ -17,7 +17,7 @@
     li { display: flex; gap: 8px; align-items: flex-start; padding: 7px 6px 7px 10px; border-bottom: 1px solid #ededed; }
     li:last-child { border-bottom: 0; }
     li > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-    .t { font-weight: 600; } .high .t { color: #b10e1c; } .d { color: #424242; }
+    .t { font-weight: 600; } li.high .t { color: #b10e1c; } .d { color: #424242; }
     button, a { font-size: 12px; color: #0f548c; background: none; border: 0; border-radius: 4px; padding: 4px 8px; cursor: pointer; text-decoration: none; white-space: nowrap; }
     button:hover, a:hover { background: #ebf3fc; } button:focus-visible, a:focus-visible { outline: 2px solid #0f6cbd; }`;
   root.append(style);
@@ -28,14 +28,19 @@
   const button = (text, fn) => { const b = el('button', '', text); b.addEventListener('click', fn); return b; };
   const dismiss = (id) => chrome.runtime.sendMessage({ cmd: 'dismiss', arg: id }).catch(() => {});
 
-  let findings = [], settings = {};
+  let findings = [], settings = {}, status = {};
   function draw() {
-    const open = (settings.presentUntil || 0) > Date.now() ? [] : (findings || []).filter((f) => f.state === 'open' && f.level !== 'quiet');
+    const hidden = (settings.presentUntil || 0) > Date.now();
+    // Important ones first, then the newest
+    const open = hidden ? [] : (findings || []).filter((f) => f.state === 'open' && f.level !== 'quiet').sort((a, b) => (b.level === 'high') - (a.level === 'high'));
+    const signedOut = !hidden && !settings.paused && !!status.signIn;
     box.replaceChildren();
-    if (!open.length) { host.remove(); return; }
+    if (!open.length && !signedOut) { host.remove(); return; }
     if (!host.isConnected) document.documentElement.append(host);
     const bar = el('div', 'bar' + (open.some((f) => f.level === 'high') ? ' high' : ''));
     bar.setAttribute('role', 'status');
+    if (signedOut) { const h = el('div', 'head'); h.append(el('b', '', 'The monitor is not signed in. Click its icon in the toolbar.')); bar.append(h); }
+    if (!open.length) { box.append(bar); return; }
     const head = el('div', 'head');
     head.append(el('b', '', open.length === 1 ? open[0].title : `${open.length} findings: ${open[0].title}`));
     head.append(button(expanded ? 'Hide' : 'Details', () => { expanded = !expanded; draw(); }));
@@ -56,7 +61,7 @@
     }
     box.append(bar);
   }
-  const take = (s) => { if ('findings' in s) findings = s.findings; if ('settings' in s) settings = s.settings || {}; draw(); };
-  chrome.storage.local.get(['findings', 'settings']).then(take);
-  chrome.storage.onChanged.addListener((c, area) => { if (area === 'local' && (c.findings || c.settings)) take(Object.fromEntries(Object.entries(c).map(([k, v]) => [k, v.newValue]))); });
+  const take = (s) => { if ('findings' in s) findings = s.findings; if ('settings' in s) settings = s.settings || {}; if ('status' in s) status = s.status || {}; draw(); };
+  chrome.storage.local.get(['findings', 'settings', 'status']).then(take);
+  chrome.storage.onChanged.addListener((c, area) => { if (area === 'local' && (c.findings || c.settings || c.status)) take(Object.fromEntries(Object.entries(c).map(([k, v]) => [k, v.newValue]))); });
 })();

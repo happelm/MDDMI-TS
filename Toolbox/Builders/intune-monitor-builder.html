@@ -32,7 +32,7 @@ title: 'Intune monitor builder'
 <h1>Intune monitor builder</h1>
 
 <p>Builds a browser extension for Edge and Chrome that watches your tenant with your own rules. Every few minutes it reads Microsoft Graph with your account
-and reports a match as a notification, as a number on the toolbar icon and as a bar in the Intune admin center. It only reads.
+and reports a match as a bar in the Intune admin center and as a number on the toolbar icon, and if you want as a Windows notification. It only reads.
 This page signs in nowhere and sends nothing: everything stays in your browser.</p>
 
 <div class="imb" id="imb">
@@ -46,6 +46,7 @@ This page signs in nowhere and sends nothing: everything stays in your browser.<
     <div><label for="name">Name of the extension</label><input type="text" id="name" maxlength="45"></div>
     <div><label for="interval">Check every</label><select id="interval"><option value="1">1 minute</option><option value="5">5 minutes</option><option value="15">15 minutes</option><option value="60">1 hour</option></select></div>
     <div><label for="lookbackHours">First check looks back</label><select id="lookbackHours"><option value="1">1 hour</option><option value="4">4 hours</option><option value="24">1 day</option><option value="72">3 days</option></select></div>
+    <div><label for="notify">Windows notifications</label><select id="notify"><option value="off">Off</option><option value="high">Important only</option><option value="all">Important and Normal</option></select></div>
   </div>
   <div class="row">
     <div><label for="ignoreActors">Ignore these accounts <span class="hint">audit log only, e.g. svc-*, admin@*</span></label><input type="text" id="ignoreActors" spellcheck="false"></div>
@@ -115,7 +116,7 @@ This page signs in nowhere and sends nothing: everything stays in your browser.<
   } catch (e) { $('errors').innerHTML = '<li></li>'; $('errors').firstChild.textContent = 'The extension files could not be loaded. ' + e.message; $('zip').disabled = $('json').disabled = true; return; }
 
 const TEMPLATES = {
-  admin: { name: 'Intune Monitor', interval: 5, lookbackHours: 4, prefixes: '', ignoreActors: '', rules: [
+  admin: { name: 'Intune Monitor', interval: 5, lookbackHours: 4, prefixes: '', ignoreActors: '', notify: 'off', rules: [
     { type: 'audit', actions: ['wipe', 'retire', 'deleteDevice'], actor: 'any', object: 'any', level: 'high' },
     { type: 'audit', actions: ['deletePolicy', 'deleteApp', 'deleteScript'], actor: 'any', object: 'any', level: 'high' },
     { type: 'audit', actions: ['roles', 'approval'], actor: 'any', object: 'any', level: 'high' },
@@ -124,14 +125,14 @@ const TEMPLATES = {
     { type: 'device', condition: 'noncompliant', platforms: ['Windows'], names: '*', level: 'normal', onlyNew: true },
     { type: 'connector', connectors: ['apns', 'vpp', 'ade', 'play', 'mtd', 'autopilot'], names: '*', expireDays: 30, syncDays: 3, level: 'high' },
     { type: 'request', requests: ['approval', 'health'], level: 'normal' }] },
-  training: { name: 'Class Monitor', interval: 1, lookbackHours: 4, prefixes: 'etc, student', ignoreActors: '', rules: [
+  training: { name: 'Class Monitor', interval: 1, lookbackHours: 4, prefixes: 'etc, student', ignoreActors: '', notify: 'off', rules: [
     { type: 'audit', actions: ['wipe', 'retire', 'deleteDevice', 'freshStart'], actor: 'numbered', object: 'foreign', level: 'high' },
-    { type: 'audit', actions: ['wipe', 'retire', 'deleteDevice', 'freshStart'], actor: 'numbered', object: 'any', level: 'quiet' },
+    { type: 'audit', actions: ['wipe', 'retire', 'deleteDevice', 'freshStart'], actor: 'numbered', object: 'any', level: 'normal' },
     { type: 'audit', actions: ['changePolicy', 'deletePolicy', 'changeApp', 'deleteApp', 'changeScript', 'deleteScript', 'assignment'], actor: 'numbered', object: 'foreign', level: 'high' },
     { type: 'group', groups: 'Student{N}Devices', condition: 'number', author: true, level: 'high' },
     { type: 'assignment', objects: ['policy', 'ring', 'compliance', 'app'], owner: 'numbered', targets: ['allDevices', 'allUsers', 'foreign'], level: 'high' },
     { type: 'connector', connectors: ['apns', 'vpp', 'ade', 'play', 'mtd', 'autopilot'], names: '*', expireDays: 30, syncDays: 3, level: 'normal' }] },
-  empty: { name: 'Intune Monitor', interval: 5, lookbackHours: 4, prefixes: '', ignoreActors: '', rules: [] }
+  empty: { name: 'Intune Monitor', interval: 5, lookbackHours: 4, prefixes: '', ignoreActors: '', notify: 'off', rules: [] }
 };
 for (const t of Object.values(TEMPLATES)) t.rules = t.rules.map((r, i) => ({ id: 'r' + (i + 1), on: true, note: '', ...r }));
 
@@ -203,14 +204,14 @@ for (const t of Object.values(TEMPLATES)) t.rules = t.rules.map((r, i) => ({ id:
     const button = (text, label, fn, disabled) => { const b = el('button', { type: 'button', disabled: !!disabled }, text); b.setAttribute('aria-label', `${label} rule ${i + 1}`); b.addEventListener('click', () => { fn(); draw(); }); return b; };
     const box = el('div', {}, el('div', { className: 'm-head' }, el('label', {}, on, el('span', {}, `${i + 1}. ${KIND[r.type]}: `, el('span', { className: 'hint m-text' }))),
       button('Copy', 'Copy', () => config.rules.splice(i + 1, 0, { ...copy(r), id: newId() })), button('Remove', 'Remove', () => config.rules.splice(i, 1))),
-      ...FORMS[r.type](r), row(field('Report as', select(r, 'level', { high: 'Important (stays on screen)', normal: 'Notification', quiet: 'List only' })), field('Your note', input(r, 'note', 'e.g. what to do'), 'optional')));
+      ...FORMS[r.type](r), row(field('Report as', select(r, 'level', { high: 'Important (red, on top)', normal: 'Normal', quiet: 'List only (behind the icon, not in the bar)' })), field('Your note', input(r, 'note', 'e.g. what to do'), 'optional')));
     if (r.type !== 'audit') box.append(check(r, 'onlyNew', 'Only new findings: skip what exists at the first check'));
     return box;
   }
   const newId = () => 'r' + Array.from(crypto.getRandomValues(new Uint8Array(4)), (b) => b.toString(16).padStart(2, '0')).join('');
 
   function draw() {
-    for (const k of ['name', 'interval', 'lookbackHours', 'ignoreActors', 'prefixes']) $(k).value = config[k];
+    for (const k of ['name', 'interval', 'lookbackHours', 'notify', 'ignoreActors', 'prefixes']) $(k).value = config[k];
     $('rules').replaceChildren(...(config.rules.length ? config.rules.map(card) : [el('p', { className: 'hint' }, 'No rules yet. Add one below.')]));
     update();
   }
@@ -313,6 +314,7 @@ for (const t of Object.values(TEMPLATES)) t.rules = t.rules.map((r, i) => ({ id:
   });
   for (const k of ['name', 'ignoreActors', 'prefixes']) $(k).addEventListener('input', () => { config[k] = $(k).value; update(); });
   for (const k of ['interval', 'lookbackHours']) $(k).addEventListener('change', () => { config[k] = Number($(k).value); update(); });
+  $('notify').addEventListener('change', () => { config.notify = $('notify').value; update(); });
   document.querySelectorAll('[data-tpl]').forEach((b) => b.addEventListener('click', () => { config = load(TEMPLATES[b.dataset.tpl]); draw(); }));
   document.querySelectorAll('[data-add]').forEach((b) => b.addEventListener('click', () => { config.rules.push(full({ id: newId(), type: b.dataset.add })); draw(); }));
   draw();

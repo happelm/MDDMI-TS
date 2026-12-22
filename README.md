@@ -58,7 +58,7 @@ Summary of each day with sources – the slide content in reading form.
 
 [Sensor builder](https://happelm.github.io/MDDMI-TS/Toolbox/Builders/sensor-builder.html) – pick checks for Windows devices; builds the detection script of a sensor: a remediation package without remediation script that reports one line per device.
 
-[Intune monitor builder](https://happelm.github.io/MDDMI-TS/Toolbox/Builders/intune-monitor-builder.html) – pick rules for the audit log, assignments, devices, groups, connectors and tokens, and waiting approvals; builds a read-only browser extension for Edge and Chrome that reports matches as a notification and as a bar in the Intune admin center (draft; needs an app registration, the script is in the package).
+[Intune monitor builder](https://happelm.github.io/MDDMI-TS/Toolbox/Builders/intune-monitor-builder.html) – pick rules for the audit log, assignments, devices, groups, connectors and tokens, and waiting approvals; builds a read-only browser extension for Edge and Chrome that reports matches as a bar in the Intune admin center and as a number on the icon (draft; needs an app registration, the script is in the package).
 
 **Tools**
 

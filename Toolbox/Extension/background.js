@@ -1,4 +1,4 @@
-import { checkAudit, checkGroups, checkAssignments, checkDevices, checkConnectors, checkRequests, connectorRows, mergeFindings, CONNECTORS, STATES, groupPattern, problems, scopesFor, shortUser } from './engine.js';
+import { checkAudit, checkGroups, checkAssignments, checkDevices, checkConnectors, checkRequests, connectorRows, mergeFindings, CONNECTORS, NOTIFY, STATES, groupPattern, problems, scopesFor, shortUser } from './engine.js';
 import { getToken, signIn, SignInNeeded } from './auth.js';
 
 const ASSIGNMENT_EVERY_MS = 5 * 60 * 1000;
@@ -8,13 +8,13 @@ const MAX_GROUPS = 200;
 const local = chrome.storage.local;
 let running = false;
 
-// settings = { tenantId, clientId, paused, presentUntil }; config = rules. Both start with the values that the builder wrote into config.json.
+// settings = { tenantId, clientId, paused, presentUntil, notify }; config = rules. Both start with the values that the builder wrote into config.json.
 let shipped;
 const packaged = async () => (shipped ||= await (await fetch(chrome.runtime.getURL('config.json'))).json());
 async function settings() {
   const s = await local.get(['settings', 'config']), p = await packaged();
   const config = s.config && !problems(s.config).length ? s.config : p.config;
-  return { tenantId: p.tenantId || '', clientId: p.clientId || '', paused: false, presentUntil: 0, ...(s.settings || {}), config };
+  return { tenantId: p.tenantId || '', clientId: p.clientId || '', paused: false, presentUntil: 0, notify: config.notify || 'off', ...(s.settings || {}), config };
 }
 
 async function graph(cfg, path, options = {}, retried = false) {
@@ -119,7 +119,10 @@ function note(id, title, message, high) {
   chrome.notifications.create(id, { type: 'basic', iconUrl: chrome.runtime.getURL('icons/128.png'), title, message, priority: high ? 2 : 0, requireInteraction: !!high });
 }
 
-async function showFresh(fresh) {
+const clearNotes = async () => { for (const id of Object.keys(await chrome.notifications.getAll())) chrome.notifications.clear(id); };
+
+async function showFresh(cfg, all) {
+  const fresh = cfg.notify === 'off' || presenting(cfg) ? [] : all.filter((f) => cfg.notify === 'all' || f.level === 'high');
   if (fresh.length > 3) {
     const high = fresh.filter((f) => f.level === 'high').length;
     note('summary:' + Date.now(), `${fresh.length} new findings`, (high ? high + ' important. ' : '') + fresh.slice(0, 3).map((f) => f.title).join(' | '), high > 0);
@@ -140,8 +143,8 @@ async function badge() {
 // force = "Check now": reads everything, also what normally runs less often
 async function poll(force) {
   if (running) return;
-  const cfg = await settings(), quiet = presenting(cfg);
-  if (cfg.presentUntil && !quiet) await store({ presentUntil: 0 });
+  const cfg = await settings();
+  if (cfg.presentUntil && !presenting(cfg)) await store({ presentUntil: 0 });
   if (cfg.paused || !cfg.tenantId || !cfg.clientId) return;
   const saved = await local.get(['memory', 'findings', 'processed', 'since', 'status', 'lastAssign', 'lastConnect', 'waitUntil', 'baselined']);
   if (saved.waitUntil && saved.waitUntil > Date.now()) return;
@@ -205,11 +208,11 @@ async function poll(force) {
     status.error = errors.join(' ');
     if (!errors.length) status.lastOk = now;
     await local.set({ findings: merged.list, baselined: merged.baselined, memory, processed, lastAssign, lastConnect, waitUntil, status, ...(since ? { since } : {}) });
-    if (!quiet) await showFresh(merged.fresh.map((f) => merged.list.find((x) => x.id === f.id) || f));
+    await showFresh(cfg, merged.fresh.map((f) => merged.list.find((x) => x.id === f.id) || f));
   } catch (e) {
     if (e instanceof SignInNeeded) {
       status.signIn = e.message || 'Sign in again.';
-      if (!(saved.status || {}).signIn && !quiet) note('signin', 'The monitor is not signed in', 'Click the extension icon and sign in. Nothing is checked until then.', true);
+      if (!(saved.status || {}).signIn && cfg.notify !== 'off' && !presenting(cfg)) note('signin', 'The monitor is not signed in', 'Click the extension icon and sign in. Nothing is checked until then.', true);
     } else status.error = e.message;
     await local.set({ status });
   } finally { running = false; await badge(); }
@@ -244,11 +247,12 @@ const COMMANDS = {
   },
   async signOut() { await chrome.storage.session.remove('token'); await store({ paused: true }); await local.set({ status: {} }); await badge(); },
   async pause(on) { await store({ paused: !!on }); if (!on) await poll(); },
-  async present(on) { await store({ presentUntil: on ? Date.now() + PRESENT_MS : 0 }); if (on) for (const id of Object.keys(await chrome.notifications.getAll())) chrome.notifications.clear(id); },
+  async present(on) { await store({ presentUntil: on ? Date.now() + PRESENT_MS : 0 }); if (on) await clearNotes(); },
+  async notify(value) { if (!Object.hasOwn(NOTIFY, value)) throw new Error('Unknown value.'); await store({ notify: value }); if (value === 'off') await clearNotes(); },
   async info() { const { config, ...s } = await settings(); return { ...s, config }; },
   async connect(v) {
     const old = await settings();
-    if (old.tenantId && old.tenantId !== v.tenantId) await COMMANDS.reset();
+    if (old.tenantId && old.tenantId !== v.tenantId) { await COMMANDS.reset(); await local.remove('memory'); }
     await chrome.storage.session.remove('token');
     await store({ tenantId: v.tenantId, clientId: v.clientId, paused: false });
     await COMMANDS.signIn();
@@ -275,10 +279,11 @@ const COMMANDS = {
       { id: 'sample:1:' + now, level: 'high', title: 'alex wiped KIOSK-01', text: 'Sample. Primary user none.' },
       { id: 'sample:2:' + now, level: 'normal', title: 'alex changed the assignment of "Win Edge Settings"', text: 'Sample.' }].map((f) => ({ ...f, source: 'sample', state: 'open', time: now, link: '' }));
     await local.set({ findings: [...items, ...findings] });
-    await showFresh(items);
+    await showFresh(await settings(), items);
     await badge();
   },
-  async reset() { await local.remove(['memory', 'findings', 'processed', 'since', 'status', 'lastAssign', 'lastConnect', 'waitUntil', 'baselined']); await badge(); }
+  // Device names and owners stay: Graph no longer returns them after a wipe
+  async reset() { await local.remove(['findings', 'processed', 'since', 'status', 'lastAssign', 'lastConnect', 'waitUntil', 'baselined']); await badge(); }
 };
 const PAGE_COMMANDS = ['dismiss'];   // the only command the bar in the portal may send
 chrome.runtime.onMessage.addListener((m, sender, reply) => {

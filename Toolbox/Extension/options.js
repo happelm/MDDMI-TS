@@ -1,4 +1,4 @@
-import { toCsv, describe, scopesFor, LEVELS } from './engine.js';
+import { toCsv, describe, scopesFor, LEVELS, NOTIFY } from './engine.js';
 const $ = (id) => document.getElementById(id);
 const GUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const say = (text, bad) => { $('msg').textContent = text; $('msg').className = bad ? 'error' : 'muted'; };
@@ -14,8 +14,11 @@ async function draw(fields) {
     li.textContent = `${describe(r)} ${r.on ? LEVELS[r.level] : 'Off'}.`;
     return li;
   }));
+  $('notify').value = s.notify;
   $('scopes').textContent = scopesFor(s.config).join(', ');
 }
+$('notify').append(...Object.entries(NOTIFY).map(([v, t]) => new Option(t, v)));
+$('notify').addEventListener('change', () => run('notify', $('notify').value, 'Saved.'));
 $('name').textContent = document.title = chrome.runtime.getManifest().name;
 $('redirect').textContent = chrome.identity.getRedirectURL();
 $('save').addEventListener('click', () => {
@@ -46,5 +49,5 @@ $('csv').addEventListener('click', async () => {
   say(findings.length ? 'Exported. The file contains names of users and devices.' : 'Exported. There are no findings yet.');
 });
 $('signout').addEventListener('click', () => run('signOut', undefined, 'Signed out and paused.'));
-$('reset').addEventListener('click', () => run('reset', undefined, 'Findings and memory cleared.'));
+$('reset').addEventListener('click', async () => { await run('reset', undefined, 'Findings cleared. Checking again…'); await run('poll', undefined, 'Findings cleared and checked again.'); });
 draw(true).catch((e) => say(e.message, true));

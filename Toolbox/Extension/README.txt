@@ -19,6 +19,9 @@ Update the extension
 Extract the new package over the old folder and select Reload on the extensions page. IDs and findings stay.
 A rule file loaded in the settings stays active until you select "Use the rules of the package".
 
+Windows notifications
+Off by default. The settings of the extension have a switch: off, important only, important and normal.
+
 Presentation mode (in the popup)
 No notifications and no bar in the admin center for 4 hours, only the number on the icon. For a shared screen.
 

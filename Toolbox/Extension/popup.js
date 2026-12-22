@@ -31,12 +31,12 @@ async function draw() {
   $('signin').hidden = !ready || (!!token && !status.signIn);
   $('check').disabled = !ready || !!settings.paused;
   $('pause').textContent = settings.paused ? 'Resume' : 'Pause';
-  const order = { open: 0, dismissed: 1, resolved: 1 };
-  const items = findings.filter((f) => f.state !== 'known').sort((a, b) => order[a.state] - order[b.state]).slice(0, 100);
+  const level = { high: 0, normal: 1, quiet: 2 }, order = { open: 0, dismissed: 1, resolved: 1 };
+  const items = findings.filter((f) => f.state !== 'known').sort((a, b) => order[a.state] - order[b.state] || (a.state === 'open' ? level[a.level] - level[b.level] : 0)).slice(0, 100);
   $('list').replaceChildren(...(items.length ? items.map((f) => {
     const li = el('li', f.level + (f.state === 'open' ? '' : ' done'));
     const d = el('div');
-    d.append(el('div', 't', f.title), el('div', 'muted', `${clock(f.time)} · ${f.text}${f.state === 'resolved' ? ' Fixed ' + clock(f.resolvedAt) + '.' : ''}`));
+    d.append(el('div', 't', f.title), el('div', 'muted', `${clock(f.time)}${f.level === 'quiet' ? ' · List only' : ''} · ${f.text}${f.state === 'resolved' ? ' Fixed ' + clock(f.resolvedAt) + '.' : ''}`));
     li.append(d);
     if (/^https:\/\/(intune|entra)\.microsoft\.com\//.test(f.link || '')) { const a = el('a', '', 'Open'); a.href = f.link; a.target = '_blank'; li.append(a); }
     if (f.state === 'open') { const b = el('button', '', 'Dismiss'); b.addEventListener('click', () => send('dismiss', f.id)); li.append(b); }

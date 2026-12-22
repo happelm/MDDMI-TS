@@ -1,7 +1,9 @@
 // Rule engine: data in, findings out. No browser API and no network here. The builder page uses the same file for its preview.
 
-export const LEVELS = { high: 'Important', normal: 'Notification', quiet: 'List only' };
-const RANK = { quiet: 0, normal: 1, high: 2 };
+export const LEVELS = { high: 'Important', normal: 'Normal', quiet: 'List only' };
+// Notifications of the operating system. The bar and the number on the icon don't depend on it.
+export const NOTIFY = { off: 'Off', high: 'Important only', all: 'Important and Normal' };
+export const RANK = { quiet: 0, normal: 1, high: 2 };
 
 // Audit log activities. test = pattern on activityType ("Delete MobileApp", "assignDeviceHealthScript DeviceHealthScript").
 const POLICY = '(DeviceConfiguration|DeviceManagementConfigurationPolicy|GroupPolicyConfiguration|DeviceManagementIntent|DeviceCompliancePolicy|DeviceManagementCompliancePolicy|WindowsQualityUpdateProfile|WindowsFeatureUpdateProfile|WindowsQualityUpdatePolicy|WindowsDriverUpdateProfile)';
@@ -141,11 +143,14 @@ export function checkAudit(events, memory, config) {
       if (r.object === 'unnumbered' && (!name || owner !== null)) continue;
       if (r.object === 'named' && !wildcard(r.objectValue)(name)) continue;
       const a = ACTIONS[key];
-      const detail = dev ? `Primary user ${dev.upn ? shortUser(dev.upn) : 'none'}.`
+      // A device the extension never saw: whose it was is unknown, so it is not called important
+      const unsure = r.object === 'foreign' && isDevice && !dev;
+      const detail = unsure ? `Owner unknown: the device was gone before the first check. The audit log has only the ID ${res.resourceId}.`
+        : dev ? `Primary user ${dev.upn ? shortUser(dev.upn) : 'none'}.`
         : !name ? `The audit log carries no name, only the ID ${res.resourceId}.`
         : r.object === 'foreign' ? (owner !== null ? `It belongs to number ${owner}.` : 'It carries no number, maybe an object of the admin.')
         : `${type}.`;
-      out.push({ id: 'audit:' + e.id, source: 'audit', rule: r.id, level: r.level, time: e.activityDateTime, link: '',
+      out.push({ id: 'audit:' + e.id, source: 'audit', rule: r.id, level: unsure && r.level === 'high' ? 'normal' : r.level, time: e.activityDateTime, link: '',
         title: `${shortUser(actor)} ${a.device || a.verb} ${isDevice ? name || 'an unknown device' : name ? `"${name}"` : 'an object without a name'}`, text: detail + note(r) });
     }
   }
@@ -310,7 +315,7 @@ export function toCsv(findings, separator = ',') {
 }
 
 /* ---------- stored list ---------- */
-/* Returns {list, fresh, baselined}. fresh = findings that need a notification.
+/* Returns {list, fresh, baselined}. fresh = new findings that are more than "List only".
    State findings are resolved when the problem is gone; checked names the sources that really ran ("connector", or "connector:apns" for a part of it).
    A higher stage (30 days, 7 days, expired) reports a finding again, even if it was dismissed.
    A rule with onlyNew does not report what already exists at its first check. */
@@ -357,6 +362,7 @@ export function problems(config) {
   const out = [];
   if (!config || !Array.isArray(config.rules)) return ['This is not a rule file of the Intune monitor.'];
   if (!String(config.name || '').trim()) out.push('Enter a name for the extension.');
+  if (config.notify !== undefined && !Object.hasOwn(NOTIFY, config.notify)) out.push('Unknown value for the notifications.');
   if (!config.rules.some((r) => r.on)) out.push('Turn on at least one rule.');
   const ids = new Set();
   config.rules.forEach((r, i) => {
