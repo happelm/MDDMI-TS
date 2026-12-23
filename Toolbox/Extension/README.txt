@@ -11,7 +11,7 @@ short time, something new goes to All devices without a group first, something w
 new is not assigned after a day, two accounts change the same object, someone repeats the same device action.
 A pattern is a hint to look at, not a mistake. It leaves the list after 7 days.
 Right-click a finding or a device (or select the three dots): open, copy, search the error code, copy a PowerShell script
-that syncs the devices. The extension never runs it. Read it and run it in your own session.
+that syncs the devices or, for a conflict, shows the setting and its value in each policy (reads only). The extension never runs it. Read it and run it in your own session.
 In the admin center: select a device or app name, right-click, "Show findings for ...". The panel
 also offers the actions for this device, even if it has no finding.
 Links open in the tab with the Intune admin center. Ctrl+click opens a new tab. Reload the admin center once after you
@@ -48,7 +48,8 @@ Limits
   failures, connectors and tokens every hour. "Check now" reads everything.
 - Intune reports can be hours behind the device. Most of them are Graph beta and can change.
 - LAPS and BitLocker checks need an Entra role of your account, for example Global Reader. They read dates and IDs, no passwords or keys.
-- Conflicts: Intune does not name the second policy. The extension lists other policies that conflict on the same devices.
+- Conflicts: Intune names the setting per policy. The extension finds the other policy by the same setting ID on the same device
+  (it asks for three devices per policy). If Intune names no setting, it lists the policies that conflict on the same devices.
 - Patterns: scripts have no target and no name in the audit log, so an assignment of a script to All devices is not seen.
 - For alerts while no browser runs, use Azure Monitor or another service.
 

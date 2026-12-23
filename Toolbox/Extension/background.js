@@ -115,14 +115,15 @@ async function report(cfg, name, orderBy, more = () => true) {
   }
   return rows;
 }
-// Several requests in one call. Every request is a GET or a report.
-async function batch(cfg, requests) {
+// Several requests in one call. Every request is a GET or a report. optional: a refused request leaves a gap instead of an error.
+async function batch(cfg, requests, optional) {
   const out = [];
   for (let i = 0; i < requests.length; i += 20) {
     const part = requests.slice(i, i + 20);
     const j = await graph(cfg, '$batch', { method: 'POST', body: JSON.stringify({ requests: part.map((r, n) => ({ id: String(n), ...r })) }) });
     for (const a of j.responses) {
       if (a.status !== 200) {
+        if (optional && a.status !== 429) continue;
         const e = new Error(`Graph ${a.status} for ${part[Number(a.id)].url.split('?')[0].slice(1)}`);
         if (a.status === 429) e.retryAfter = Number((a.headers || {})['Retry-After']) || 60;
         throw e;
@@ -132,9 +133,10 @@ async function batch(cfg, requests) {
   }
   return out;
 }
+const reportCall = (name, filter) => ({ method: 'POST', url: '/deviceManagement/reports/' + name, headers: { 'Content-Type': 'application/json' }, body: ask(filter, [], 0) });
 const DETAILS = 100;   // affected devices are read for this many apps or policies, most devices first
 async function withDevices(cfg, rows, name, column) {
-  const bodies = await batch(cfg, rows.slice(0, DETAILS).map((r) => ({ method: 'POST', url: '/deviceManagement/reports/' + name, headers: { 'Content-Type': 'application/json' }, body: ask(`(${column} eq '${r[column]}')`, [], 0) })));
+  const bodies = await batch(cfg, rows.slice(0, DETAILS).map((r) => reportCall(name, `(${column} eq '${r[column]}')`)));
   return rows.map((row, i) => ({ row, rows: bodies[i] ? table(bodies[i]) : [] }));
 }
 async function withRuns(cfg, rows, type) {
@@ -143,12 +145,21 @@ async function withRuns(cfg, rows, type) {
 }
 const most = (column) => (a, b) => b[column] - a[column];
 const configuration = async (cfg, column) => withDevices(cfg, (await report(cfg, 'getConfigurationPolicyNonComplianceSummaryReport')).filter((r) => r[column] > 0).sort(most(column)), 'getConfigurationPolicyNonComplianceReport', 'PolicyId');
+// Which setting is in conflict? Intune answers per policy, device and user. Three devices per policy are enough to name it.
+// Sorted by ID, so that policies with the same devices ask for the same ones.
+async function conflicts(cfg) {
+  const data = await configuration(cfg, 'NumberOfConflictDevices');
+  const wanted = data.slice(0, 40).flatMap((d) => d.rows.filter((r) => /conflict/i.test(r.ReportStatus || '') && r.UserId).sort((a, b) => a.IntuneDeviceId.localeCompare(b.IntuneDeviceId)).slice(0, 3).map((r) => ({ d, r })));
+  const bodies = await batch(cfg, wanted.map(({ d, r }) => reportCall('getConfigurationSettingNonComplianceReport', `(PolicyId eq '${d.row.PolicyId}') and (DeviceId eq '${r.IntuneDeviceId}') and (UserId eq '${r.UserId}')`)), true);
+  wanted.forEach(({ d }, i) => { d.settings = [...(d.settings || []), ...(bodies[i] ? table(bodies[i]) : [])]; });
+  return data;
+}
 // The audit log has no names of scripts
 const keepNames = (names, rows) => { for (const r of rows) names[r.id] = r.displayName; return rows; };
 const FAILURE_SOURCES = {
   apps: async (cfg) => withDevices(cfg, (await report(cfg, 'getFailedMobileAppsReport', ['FailedDeviceCount desc'], (last) => last.FailedDeviceCount > 0)).filter((r) => r.FailedDeviceCount > 0), 'retrieveDeviceAppInstallationStatusReport', 'ApplicationId'),
   policies: (cfg) => configuration(cfg, 'NumberOfNonCompliantOrErrorDevices'),
-  conflicts: (cfg) => configuration(cfg, 'NumberOfConflictDevices'),
+  conflicts,
   compliance: async (cfg) => withDevices(cfg, (await report(cfg, 'getCompliancePolicyNonComplianceSummaryReport')).sort(most('NumberOfNonCompliantOrErrorDevices')), 'getCompliancePolicyNonComplianceReport', 'PolicyId'),
   autopilot: (cfg) => graphAll(cfg, "deviceManagement/autopilotEvents?$filter=deploymentState eq 'failure'"),
   remediations: async (cfg, names) => withRuns(cfg, keepNames(names, await graphAll(cfg, 'deviceManagement/deviceHealthScripts?$expand=runSummary&$select=id,displayName,runSummary')).filter(({ runSummary: s }) => s && (s.issueReoccurredDeviceCount || s.remediationScriptErrorDeviceCount || s.detectionScriptErrorDeviceCount)), 'deviceHealthScripts'),

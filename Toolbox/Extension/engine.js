@@ -366,6 +366,7 @@ function commonReason(devices) {
   const [top] = [...n].sort((a, b) => b[1] - a[1]);
   return top ? dot(top[0]) + (n.size > 1 ? ` ${top[1]} of ${devices.length} devices, the others have another reason.` : '') : '';
 }
+const IN_CONFLICT = 6;   // complianceStatus in Graph
 const newest = (devices) => devices.reduce((t, d) => (d.time > t ? d.time : t), '');
 const REMOTE = { factoryReset: 'Wipe', removeCompanyData: 'Retire', delete: 'Delete', automaticRedeployment: 'Autopilot Reset', cleanWindowsDevice: 'Fresh Start', initiateOnDemandProactiveRemediation: 'Run remediation', rebootNow: 'Restart', syncDevice: 'Sync', locateDevice: 'Locate device', rotateLocalAdminPassword: 'Rotate local admin password', rotateBitLockerKeys: 'BitLocker key rotation', resetPasscode: 'Reset passcode', remoteLock: 'Remote lock' };
 // Device actions that people repeat when something does not arrive
@@ -382,11 +383,22 @@ const READ = {
   }),
   policies: (data) => policyItems(data, 'NumberOfNonCompliantOrErrorDevices', /^(error|noncompliant)$/i, 'has errors on'),
   conflicts: (data) => {
-    // Intune does not name the other policy. A policy that conflicts on the same device is a candidate.
-    const items = policyItems(data, 'NumberOfConflictDevices', /conflict/i, 'conflicts on', 'Another policy sets the same setting to another value.');
+    // Intune names the setting, but not the other policy. The same setting ID in conflict on the same device is the other policy.
+    // Without a setting, a policy that conflicts on the same device is only a candidate.
+    const settings = new Map(data.map((d) => [d.row.PolicyId, new Map((d.settings || []).filter((s) => s.SettingStatus === IN_CONFLICT).map((s) => [s.SettingInstanceId, s]))]));
+    const items = policyItems(data, 'NumberOfConflictDevices', /conflict/i, 'conflicts on', '');
+    const quoted = (list) => list.map((o) => `"${o.name}"`).join(', ');
     return items.map((i) => {
-      const ids = new Set(i.devices.map((d) => d.id)), related = items.filter((o) => o !== i && o.devices.some((d) => ids.has(d.id))).slice(0, 3).map((o) => ({ id: o.key, name: o.name }));
-      return related.length ? { ...i, related, text: `${i.text} Also in conflict on the same devices: ${related.map((r) => `"${r.name}"`).join(', ')}.` } : i;
+      const ids = new Set(i.devices.map((d) => d.id)), near = items.filter((o) => o !== i && o.devices.some((d) => ids.has(d.id)));
+      const mine = [...settings.get(i.key)], partners = near.filter((o) => mine.some(([id]) => settings.get(o.key).has(id)));
+      const lines = mine.slice(0, 3).map(([id, s]) => {
+        const others = partners.filter((o) => settings.get(o.key).has(id)).slice(0, 3), path = s.SettingInstancePath;
+        return `${s.LocalizedSettingName || s.SettingName}${path ? ` (${path})` : ''}${others.length ? `, also in conflict in ${quoted(others)}` : ''}`;
+      });
+      const related = (partners.length ? partners : near).slice(0, 3);
+      const text = [i.text, lines.length ? `${mine.length === 1 ? 'Setting' : `${mine.length} settings`} in conflict: ${lines.join('; ')}${mine.length > 3 ? ' and more' : ''}.` : 'Another policy sets the same setting to another value.',
+        !partners.length && related.length ? `Also in conflict on the same devices: ${quoted(related)}.` : ''].filter(Boolean).join(' ');
+      return { ...i, text, ...(related.length ? { related: related.map((o) => ({ id: o.key, name: o.name })) } : {}) };
     });
   },
   compliance: (data) => policyItems(data, 'NumberOfNonCompliantOrErrorDevices', /^(error|noncompliant)$/i, 'is not met by'),
@@ -640,6 +652,86 @@ export function syncScript(devices) {
     ...rows.map(([id, name]) => `    '${id}'   # ${name}`), ')', 'foreach ($id in $ids) {',
     '    Invoke-MgGraphRequest -Method POST -Uri "https://graph.microsoft.com/v1.0/deviceManagement/managedDevices/$id/syncDevice"', '}', ''].join('\r\n');
 }
+// Reads the same reports as the extension and adds the values in each policy. PolicyId is checked, the name goes into a comment only.
+export function conflictScript(f) {
+  const id = (/^failure:conflicts:([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/i.exec(f.id || '') || [])[1];
+  return id ? [`# ${clean(f.title)}`, ...CONFLICT_SCRIPT.replace('{id}', id).split('\n')].join('\r\n') : '';
+}
+const CONFLICT_SCRIPT = String.raw`# Which setting, which policies, which values? This script only reads.
+Connect-MgGraph -Scopes 'DeviceManagementConfiguration.Read.All' -NoWelcome
+$policyId = '{id}'
+$graph = 'https://graph.microsoft.com/beta/deviceManagement'
+
+function Get-IntuneReport($Name, $Filter) {
+    $file = [IO.Path]::GetTempFileName()
+    $skip = 0
+    do {
+        $body = @{ top = 50; skip = $skip; select = @(); filter = $Filter; orderBy = @() } | ConvertTo-Json
+        Invoke-MgGraphRequest -Method POST -Uri "$graph/reports/$Name" -Body $body -ContentType 'application/json' -OutputFilePath $file
+        $answer = Get-Content $file -Raw -Encoding UTF8 | ConvertFrom-Json
+        foreach ($values in $answer.Values) {
+            $row = [ordered]@{}
+            for ($i = 0; $i -lt $answer.Schema.Count; $i++) { $row[$answer.Schema[$i].Column] = $values[$i] }
+            [pscustomobject]$row
+        }
+        $skip += 50
+    } while (@($answer.Values).Count -eq 50)
+    Remove-Item $file
+}
+
+# Settings catalog: every setting with its value, also the nested ones
+function Get-CatalogValue($Node) {
+    if ($Node -is [array]) { foreach ($n in $Node) { Get-CatalogValue $n }; return }
+    if ($Node -isnot [pscustomobject]) { return }
+    if ($Node.settingDefinitionId) {
+        $value = foreach ($p in 'simpleSettingValue', 'choiceSettingValue', 'simpleSettingCollectionValue', 'choiceSettingCollectionValue') { $Node.$p | Where-Object { $null -ne $_ } | ForEach-Object { $_.value } }
+        if ($null -ne $value) { [pscustomobject]@{ Setting = $Node.settingDefinitionId; Value = @($value) -join ', ' } }
+    }
+    foreach ($p in $Node.PSObject.Properties) { Get-CatalogValue $p.Value }
+}
+
+# 1. Policies in conflict on the same devices (the first five)
+$devices = @(Get-IntuneReport 'getConfigurationPolicyNonComplianceReport' "(PolicyId eq '$policyId')" | Where-Object ReportStatus -eq 'Conflict' | Select-Object -First 5)
+$rows = foreach ($policy in Get-IntuneReport 'getConfigurationPolicyNonComplianceSummaryReport' '' | Where-Object NumberOfConflictDevices -gt 0) {
+    Get-IntuneReport 'getConfigurationPolicyNonComplianceReport' "(PolicyId eq '$($policy.PolicyId)')" |
+        Where-Object { $_.ReportStatus -eq 'Conflict' -and $_.IntuneDeviceId -in $devices.IntuneDeviceId }
+}
+
+# 2. Settings in conflict (status 6)
+$settings = foreach ($row in $rows) {
+    Get-IntuneReport 'getConfigurationSettingNonComplianceReport' "(PolicyId eq '$($row.PolicyId)') and (DeviceId eq '$($row.IntuneDeviceId)') and (UserId eq '$($row.UserId)')" |
+        Where-Object SettingStatus -eq 6 | Select-Object SettingInstanceId, LocalizedSettingName, SettingInstancePath, PolicyId, @{ n = 'Policy'; e = { $row.PolicyName } }, @{ n = 'Device'; e = { $row.DeviceName } }
+}
+$mine = @($settings | Where-Object PolicyId -eq $policyId)
+$settings = @($settings | Where-Object SettingInstanceId -in $mine.SettingInstanceId)
+$settings | Sort-Object LocalizedSettingName, Device, Policy | Format-Table LocalizedSettingName, SettingInstancePath, Policy, Device -AutoSize -Wrap
+
+# 3. Values in each policy
+$policies = @($rows | Sort-Object PolicyId -Unique)
+$values = foreach ($policy in $policies) {
+    if ($policy.PolicyBaseTypeName -eq 'DeviceManagementConfigurationPolicy') {
+        $uri = "$graph/configurationPolicies/$($policy.PolicyId)/settings"
+        while ($uri) {
+            $page = Invoke-MgGraphRequest -Uri $uri -OutputType PSObject
+            Get-CatalogValue $page.value | Select-Object Setting, Value, @{ n = 'Policy'; e = { $policy.PolicyName } }
+            $uri = $page.'@odata.nextLink'
+        }
+    }
+    elseif ($policy.PolicyBaseTypeName -like '*DeviceConfiguration' -and $policy.PolicyId -in $settings.PolicyId) {
+        # The report name and the property can differ (mediaContentRatingApps, mediaContentRatingGermany), so related properties are listed too
+        $names = @($settings.LocalizedSettingName | Sort-Object -Unique)
+        $starts = @($names | ForEach-Object { $_ -creplace '(?<=[a-z][A-Z][a-z]+)[A-Z][a-z]+$', '' })
+        (Invoke-MgGraphRequest -Uri "$graph/deviceConfigurations/$($policy.PolicyId)" -OutputType PSObject).PSObject.Properties |
+            Where-Object { $p = $_; $null -ne $p.Value -and ($starts | Where-Object { $p.Name -like "$_*" }) } |
+            ForEach-Object { [pscustomobject]@{ Setting = $_.Name; Value = $_.Value | ConvertTo-Json -Compress -Depth 5; Policy = $policy.PolicyName } }
+    }
+}
+# Of the settings catalog only what differs between these policies
+$catalog = @($policies | Where-Object PolicyBaseTypeName -eq 'DeviceManagementConfigurationPolicy').PolicyName
+$values | Group-Object Setting | Where-Object { $_.Group[0].Policy -notin $catalog -or @($_.Group.Value | Sort-Object -Unique).Count -gt 1 } |
+    ForEach-Object Group | Sort-Object Setting, Policy | Format-Table Setting, Policy, Value -AutoSize -Wrap
+if (-not $mine) { 'Intune names no setting for this policy. The values above are only a comparison.' }
+`;
 
 /* ---------- export ---------- */
 export function toCsv(findings, separator = ',') {

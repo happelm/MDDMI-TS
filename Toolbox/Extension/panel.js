@@ -1,4 +1,4 @@
-import { TABS, tabOf, changeText, asText, syncScript, errorCode, deviceId, deviceLink, shortUser } from './engine.js';
+import { TABS, tabOf, changeText, asText, syncScript, conflictScript, errorCode, deviceId, deviceLink, shortUser } from './engine.js';
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text) n.textContent = text; return n; };
 const send = async (cmd, arg) => {
@@ -63,11 +63,12 @@ function deviceActions(d) {
   return out;
 }
 function actionsFor(f) {
-  const out = [], names = (f.devices || []).map((d) => d.name), code = errorCode(f), script = syncScript(f.devices || []);
+  const out = [], names = (f.devices || []).map((d) => d.name), code = errorCode(f), script = syncScript(f.devices || []), conflict = conflictScript(f);
   if (isOwnLink(f.link)) out.push([`Open in ${f.link.startsWith('https://entra.') ? 'Entra' : 'Intune'}`, () => send('open', f.link)]);
   out.push(['Copy finding as text', copy(asText(f), 'Finding')]);
   if (names.length) out.push([names.length === 1 ? 'Copy device name' : `Copy ${names.length} device names`, copy(names.join('\r\n'), names.length === 1 ? 'Device name' : 'Device names')]);
   if (code) out.push([`Search ${code} on Microsoft Learn`, () => chrome.tabs.create({ url: 'https://learn.microsoft.com/search/?terms=' + encodeURIComponent(code) })]);
+  if (conflict) out.push(['Copy PowerShell to compare the policies', copy(conflict, 'Script')]);
   if (script) out.push(['Copy PowerShell to sync the devices', copy(script, 'Script')]);
   if (f.state === 'open') out.push(['Dismiss', () => send('dismiss', [f.id])]);
   return out;
