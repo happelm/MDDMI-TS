@@ -11,7 +11,8 @@ short time, something new goes to All devices without a group first, something w
 new is not assigned after a day, two accounts change the same object, someone repeats the same device action.
 A pattern is a hint to look at, not a mistake. It leaves the list after 7 days.
 Right-click a finding or a device (or select the three dots): open, copy, search the error code, copy a PowerShell script
-that syncs the devices or, for a conflict, shows the setting and its value in each policy (reads only). The extension never runs it. Read it and run it in your own session.
+that syncs the devices. On a conflict, "Compare the policies" opens a window with the setting and its value in each policy.
+It only reads, and "Copy as PowerShell" there gives you the same queries as a script. The extension never runs it. Read it and run it in your own session.
 In the admin center: select a device or app name, right-click, "Show findings for ...". The panel
 also offers the actions for this device, even if it has no finding.
 Links open in the tab with the Intune admin center. Ctrl+click opens a new tab. Reload the admin center once after you

@@ -1,4 +1,4 @@
-import { current, checkAudit, checkGroups, checkAssignments, checkDevices, checkConnectors, checkRequests, checkFailures, changeRows, addChanges, checkPatterns, CHANGE_DAYS, KEEP_DAYS, connectorRows, table, CHECKS, mergeFindings, CONNECTORS, NOTIFY, STATES, groupPattern, problems, scopesFor, shortUser } from './engine.js';
+import { current, checkAudit, checkGroups, checkAssignments, checkDevices, checkConnectors, checkRequests, checkFailures, changeRows, addChanges, checkPatterns, CHANGE_DAYS, KEEP_DAYS, connectorRows, table, CHECKS, mergeFindings, CONNECTORS, NOTIFY, STATES, groupPattern, problems, scopesFor, shortUser, conflictOf, compareValues } from './engine.js';
 import { getToken, signIn, SignInNeeded } from './auth.js';
 import { demoGraph } from './demo.js';
 
@@ -352,6 +352,22 @@ chrome.notifications.onClicked.addListener(async (id) => {
   chrome.notifications.clear(id);
 });
 
+// The policies of a conflict side by side. Reads again, stores nothing.
+async function compare(id) {
+  const cfg = await settings(), found = conflictOf(await conflicts(cfg), id);
+  if (!found) return null;
+  const names = {};
+  for (const p of found.policies) {
+    try { p.body = p.catalog ? await graphAll(cfg, `deviceManagement/configurationPolicies/${p.id}/settings`) : await graph(cfg, `deviceManagement/deviceConfigurations/${p.id}`); }
+    catch (e) { if (e.status === 429) throw e; p.error = e.status === 404 ? 'This policy type has no readable values in Graph here.' : e.message; }
+  }
+  const rows = compareValues(found.settings, found.policies), ids = rows.filter((r) => r.catalog).slice(0, 60).map((r) => r.setting);
+  // The admin center shows names, the policy only has IDs
+  for (const d of await batch(cfg, ids.map((x) => ({ method: 'GET', url: '/deviceManagement/configurationSettings/' + encodeURIComponent(x) })), true)) if (d) names[d.id] = { name: d.displayName, options: Object.fromEntries((d.options || []).map((o) => [o.itemId, o.displayName])) };
+  return { ...found, policies: found.policies.map(({ body, ...p }) => p), time: new Date().toISOString(),
+    rows: rows.map((r) => { const n = names[r.setting]; return n ? { ...r, name: n.name, values: r.values.map((v) => (v === null ? v : n.options[v] || v)) } : r; }) };
+}
+
 const store = async (change) => local.set({ settings: { ...((await local.get('settings')).settings || {}), ...change } });
 const COMMANDS = {
   async poll() { await setAlarm(); await poll(true); },
@@ -372,6 +388,7 @@ const COMMANDS = {
   async pause(on) { await store({ paused: !!on }); if (!on) await poll(); },
   async notify(value) { if (!Object.hasOwn(NOTIFY, value)) throw new Error('Unknown value.'); await store({ notify: value }); if (value === 'off') await clearNotes(); },
   async open(url) { await openLink(url); },
+  async compare(id) { return compare(id); },
   async autoOpen(on) { await store({ autoOpen: !!on }); },
   async info() { const { config, ...s } = await settings(); return { ...s, config }; },
   async connect(v) {

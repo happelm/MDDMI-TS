@@ -50,6 +50,8 @@ const ANSWERS = {
     event(4, 1.1, 'admin@contoso.com', 'Create RoleAssignment', 'Help desk', 'role1'),
     event(5, 1.5, user(4), 'Patch DeviceManagementConfigurationPolicy', 'student4-Defender', 'pol4')],
   'deviceManagement/deviceConfigurations': () => [{ '@odata.type': '#microsoft.graph.windowsUpdateForBusinessConfiguration', id: 'ring1', displayName: 'student1-Ring', assignments: [target('group', 'g2')] }],
+  'deviceManagement/deviceConfigurations/pol-edge': () => ({ id: 'pol-edge', edgeHomepageUrls: ['https://intranet.contoso.com'] }),
+  'deviceManagement/deviceConfigurations/pol-home': () => ({ id: 'pol-home', edgeHomepageUrls: ['https://www.contoso.com'] }),
   'deviceManagement/configurationPolicies': () => [{ id: 'pol4', name: 'student4-Defender', assignments: [target('allDevices')] }],
   'deviceAppManagement/mobileApps': () => [{ id: 'app1', displayName: '7-Zip', assignments: [target('allLicensedUsers')] }],
   groups: () => [{ id: 'g1', displayName: 'Student1Devices' }, { id: 'g2', displayName: 'Student2Devices' }],
@@ -71,5 +73,6 @@ export function demoGraph(path, options = {}) {
   if (key === 'deviceManagement/applePushNotificationCertificate') return { id: 'apns', appleIdentifier: 'mdm@contoso.com', expirationDateTime: ago(-16.5 * 24) };
   if (key === 'deviceManagement/androidManagedStoreAccountEnterpriseSettings') return { id: 'play', bindStatus: 'notBound' };
   if (key === 'deviceManagement/windowsAutopilotSettings') return { id: 'autopilot', syncStatus: 'completed', lastSyncDateTime: ago(3) };
+  if (key.startsWith('deviceManagement/deviceConfigurations/')) return ANSWERS[key]();
   return { value: ANSWERS[key] ? ANSWERS[key]() : [] };
 }

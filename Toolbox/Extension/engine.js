@@ -382,25 +382,14 @@ const READ = {
     return { key: row.ApplicationId, title: `"${row.DisplayName}" fails on ${on(row.FailedDeviceCount)}`, text: commonReason(devices) || 'Intune reports no reason.', count: row.FailedDeviceCount, devices, link: appLink(row.ApplicationId) };
   }),
   policies: (data) => policyItems(data, 'NumberOfNonCompliantOrErrorDevices', /^(error|noncompliant)$/i, 'has errors on'),
-  conflicts: (data) => {
-    // Intune names the setting, but not the other policy. The same setting ID in conflict on the same device is the other policy.
-    // Without a setting, a policy that conflicts on the same device is only a candidate.
-    const settings = new Map(data.map((d) => [d.row.PolicyId, new Map((d.settings || []).filter((s) => s.SettingStatus === IN_CONFLICT).map((s) => [s.SettingInstanceId, s]))]));
-    const items = policyItems(data, 'NumberOfConflictDevices', /conflict/i, 'conflicts on', '');
+  conflicts: (data) => conflictItems(data).map(({ mine, partners, near, ...i }) => {
     const quoted = (list) => list.map((o) => `"${o.name}"`).join(', ');
-    return items.map((i) => {
-      const ids = new Set(i.devices.map((d) => d.id)), near = items.filter((o) => o !== i && o.devices.some((d) => ids.has(d.id)));
-      const mine = [...settings.get(i.key)], partners = near.filter((o) => mine.some(([id]) => settings.get(o.key).has(id)));
-      const lines = mine.slice(0, 3).map(([id, s]) => {
-        const others = partners.filter((o) => settings.get(o.key).has(id)).slice(0, 3), path = s.SettingInstancePath;
-        return `${s.LocalizedSettingName || s.SettingName}${path ? ` (${path})` : ''}${others.length ? `, also in conflict in ${quoted(others)}` : ''}`;
-      });
-      const related = (partners.length ? partners : near).slice(0, 3);
-      const text = [i.text, lines.length ? `${mine.length === 1 ? 'Setting' : `${mine.length} settings`} in conflict: ${lines.join('; ')}${mine.length > 3 ? ' and more' : ''}.` : 'Another policy sets the same setting to another value.',
-        !partners.length && related.length ? `Also in conflict on the same devices: ${quoted(related)}.` : ''].filter(Boolean).join(' ');
-      return { ...i, text, ...(related.length ? { related: related.map((o) => ({ id: o.key, name: o.name })) } : {}) };
-    });
-  },
+    const lines = mine.slice(0, 3).map((s) => { const others = partners.filter((o) => o.ids.has(s.id)).slice(0, 3); return `${s.name}${s.path ? ` (${s.path})` : ''}${others.length ? `, also in conflict in ${quoted(others)}` : ''}`; });
+    const related = (partners.length ? partners : near).slice(0, 3);
+    const text = [i.text, lines.length ? `${mine.length === 1 ? 'Setting' : `${mine.length} settings`} in conflict: ${lines.join('; ')}${mine.length > 3 ? ' and more' : ''}.` : 'Another policy sets the same setting to another value.',
+      !partners.length && related.length ? `Also in conflict on the same devices: ${quoted(related)}.` : ''].filter(Boolean).join(' ');
+    return { ...i, text, ...(related.length ? { related: related.map((o) => ({ id: o.key, name: o.name })) } : {}) };
+  }),
   compliance: (data) => policyItems(data, 'NumberOfNonCompliantOrErrorDevices', /^(error|noncompliant)$/i, 'is not met by'),
   autopilot: (data, ctx) => {
     const step = (e) => (e.deviceSetupStatus === 'failure' ? 'Device setup failed' : e.accountSetupStatus === 'failure' ? 'Account setup failed' : 'Deployment failed');
@@ -467,6 +456,16 @@ function policyItems(data, column, status, verb, hint) {
     const devices = perDevice(rows.filter((r) => status.test(r.ReportStatus || '')).map((r) => ({ id: r.IntuneDeviceId, name: r.DeviceName || r.IntuneDeviceId, user: r.UPN, time: utc(r.PspdpuLastModifiedTimeUtc), detail: '' })));
     const type = row.UnifiedPolicyType_loc;
     return { key: row.PolicyId, name: row.PolicyName, title: `"${row.PolicyName}" ${verb} ${on(row[column])}`, text: [type && type !== 'Unknown' ? type + '.' : '', hint].filter(Boolean).join(' '), count: row[column], devices };
+  });
+}
+/* Intune names the setting, but not the other policy. The same setting ID in conflict on the same device is the other policy (partners).
+   Without a setting, a policy that conflicts on the same device is only a candidate (near). */
+function conflictItems(data) {
+  const settings = new Map(data.map((d) => [d.row.PolicyId, new Map((d.settings || []).filter((s) => s.SettingStatus === IN_CONFLICT).map((s) => [s.SettingInstanceId, { id: s.SettingInstanceId, name: s.LocalizedSettingName || s.SettingName, path: s.SettingInstancePath || '' }]))]));
+  const items = policyItems(data, 'NumberOfConflictDevices', /conflict/i, 'conflicts on', '').map((i) => ({ ...i, ids: settings.get(i.key) }));
+  return items.map((i) => {
+    const devices = new Set(i.devices.map((d) => d.id)), near = items.filter((o) => o !== i && o.devices.some((d) => devices.has(d.id)));
+    return { ...i, mine: [...i.ids.values()], near, partners: near.filter((o) => [...i.ids.keys()].some((id) => o.ids.has(id))) };
   });
 }
 /* data = {check: Graph answer}; a check without an entry did not run */
@@ -634,6 +633,49 @@ export function checkPatterns(rows, memory, config, now) {
   };
   for (const r of rules) for (const c of r.checks) FIND[c]({ ...r, min: Number(r.min) || 5 }, (key, row, f) => out.push({ id: `pattern:${c}:${key}`, source: 'pattern', rule: r.id, level: r.level, time: row.time, link: '', who: row.who, area: row.kind === 'device' ? 'devices' : MANY[row.kind], until: until(row), ...f, text: f.text + note(r) }));
   return collect(out);
+}
+
+/* ---------- comparison of the policies in a conflict ---------- */
+const CATALOG = 'DeviceManagementConfigurationPolicy';
+// What to compare: the policy, up to four others and the settings that Intune reports. null = no longer in conflict
+export function conflictOf(data, id) {
+  const i = conflictItems(data).find((x) => x.key === id);
+  if (!i) return null;
+  const kind = new Map(data.map(({ row }) => [row.PolicyId, row.PolicyBaseTypeName || ''])), shared = new Set(i.partners.flatMap((o) => [...o.ids.keys()]));
+  return { name: i.name, count: i.count, devices: i.devices.map((d) => d.name), settings: i.mine.filter((s) => !shared.size || shared.has(s.id)), certain: i.partners.length > 0,
+    policies: [i, ...(i.partners.length ? i.partners : i.near).slice(0, 4)].map((o) => ({ id: o.key, name: o.name, catalog: kind.get(o.key) === CATALOG })) };
+}
+const shown = (v) => (Array.isArray(v) ? v.map(shown).join('; ') : v && typeof v === 'object' ? Object.entries(v).filter(([k, x]) => !k.startsWith('@') && x !== null).map(([k, x]) => `${k}: ${shown(x)}`).join(', ') : String(v));
+const isSet = (v) => v !== undefined && v !== null && v !== '' && !(Array.isArray(v) && !v.length);
+// Template policy: a flat object. The report name and the property can differ (mediaContentRatingApps, mediaContentRatingGermany), so related properties count too.
+const stem = (name) => name.replace(/([a-z][A-Z][a-z]+)[A-Z][a-z]+$/, '$1').toLowerCase();
+const META = /^(id|displayName|description|version|createdDateTime|lastModifiedDateTime|roleScopeTagIds|supportsScopeTags|assignments|deviceManagementApplicabilityRule.*|.*@.*)$/;
+function propertyValues(policy, settings) {
+  const stems = settings.map((s) => stem(s.name));
+  return new Map(Object.entries(policy).filter(([k, v]) => !META.test(k) && isSet(v) && (stems.length ? stems.some((s) => k.toLowerCase().startsWith(s)) : v !== false && v !== 'notConfigured')).map(([k, v]) => [k, shown(v)]));
+}
+// Settings catalog: nested settings, choices, collections
+export function catalogValues(node, out = new Map()) {
+  if (Array.isArray(node)) node.forEach((n) => catalogValues(n, out));
+  else if (node && typeof node === 'object') {
+    const id = node.settingDefinitionId, own = ['simpleSettingValue', 'choiceSettingValue', 'simpleSettingCollectionValue', 'choiceSettingCollectionValue'].flatMap((p) => node[p] ?? []);
+    if (id && own.length) out.set(id, [...(out.get(id) || []), ...own.map((v) => (/Secret/.test(v['@odata.type'] || '') ? '(secret)' : String(v.value)))]);
+    Object.values(node).forEach((n) => catalogValues(n, out));
+  }
+  return out;
+}
+/* policies = [{name, catalog, body}], body = policy object or list of catalog settings, null if it could not be read.
+   Returns rows [{setting, values: [text or null], differs}], different ones first. */
+export function compareValues(settings, policies) {
+  const values = policies.map((p) => (!p.body ? new Map() : p.catalog ? new Map([...catalogValues(p.body)].map(([k, v]) => [k, v.join(', ')])) : propertyValues(p.body, settings)));
+  const rows = [];
+  for (const k of new Set(values.flatMap((m) => [...m.keys()]))) {
+    const row = values.map((m) => (m.has(k) ? m.get(k) : null)), given = row.filter((v) => v !== null), catalog = policies[row.findIndex((v) => v !== null)].catalog;
+    // Of the catalog only what two policies set differently; of a template also what only one policy sets, if Intune named the setting
+    const differs = new Set(given).size > 1 || (!catalog && settings.length > 0 && given.length < policies.filter((p) => p.body && !p.catalog).length);
+    if (differs || (!catalog && settings.length)) rows.push({ setting: k, values: row, differs, catalog });
+  }
+  return rows.sort((a, b) => b.differs - a.differs || a.setting.localeCompare(b.setting));
 }
 
 /* ---------- right-click actions: text for the clipboard ---------- */
