@@ -4,6 +4,11 @@ What it shows
 Tabs for apps, policies, devices, security and service. "New in the last 24 hours" is what the number on the icon counts,
 "Open for longer" is everything that still exists. A finding with a number of devices comes back when it grows,
 even if you dismissed it. Click the device names to see all of them with the reason.
+Next to a failed app, policy or script you see who changed it in the 7 days before (Intune audit log). This is only the
+order in time and no proof of the cause. It needs DeviceManagementApps.Read.All, which the app check already uses.
+Right-click a finding or a device (or select the three dots): open, copy, search the error code, copy a PowerShell script
+that syncs the devices. The extension never runs it. Read it and run it in your own session.
+In the admin center: select a device or app name, right-click, "Show findings for ...".
 Links open in the tab with the Intune admin center. Ctrl+click opens a new tab. Reload the admin center once after you
 installed or updated the extension.
 
@@ -38,7 +43,7 @@ Limits
   failures, connectors and tokens every hour. "Check now" reads everything.
 - Intune reports can be hours behind the device. Most of them are Graph beta and can change.
 - LAPS and BitLocker checks need an Entra role of your account, for example Global Reader. They read dates and IDs, no passwords or keys.
-- Conflicts: Intune names the policy and the devices, not the second policy.
+- Conflicts: Intune does not name the second policy. The extension lists other policies that conflict on the same devices.
 - For alerts while no browser runs, use Azure Monitor or another service.
 
 Remove

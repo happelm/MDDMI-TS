@@ -369,7 +369,14 @@ const READ = {
     return { key: row.ApplicationId, title: `"${row.DisplayName}" fails on ${on(row.FailedDeviceCount)}`, text: commonReason(devices) || 'Intune reports no reason.', count: row.FailedDeviceCount, devices, link: appLink(row.ApplicationId) };
   }),
   policies: (data) => policyItems(data, 'NumberOfNonCompliantOrErrorDevices', /^(error|noncompliant)$/i, 'has errors on'),
-  conflicts: (data) => policyItems(data, 'NumberOfConflictDevices', /conflict/i, 'conflicts on', 'Another policy sets the same setting to another value.'),
+  conflicts: (data) => {
+    // Intune does not name the other policy. A policy that conflicts on the same device is a candidate.
+    const items = policyItems(data, 'NumberOfConflictDevices', /conflict/i, 'conflicts on', 'Another policy sets the same setting to another value.');
+    return items.map((i) => {
+      const ids = new Set(i.devices.map((d) => d.id)), related = items.filter((o) => o !== i && o.devices.some((d) => ids.has(d.id))).slice(0, 3).map((o) => ({ id: o.key, name: o.name }));
+      return related.length ? { ...i, related, text: `${i.text} Also in conflict on the same devices: ${related.map((r) => `"${r.name}"`).join(', ')}.` } : i;
+    });
+  },
   compliance: (data) => policyItems(data, 'NumberOfNonCompliantOrErrorDevices', /^(error|noncompliant)$/i, 'is not met by'),
   autopilot: (data, ctx) => {
     const step = (e) => (e.deviceSetupStatus === 'failure' ? 'Device setup failed' : e.accountSetupStatus === 'failure' ? 'Account setup failed' : 'Deployment failed');
@@ -435,7 +442,7 @@ function policyItems(data, column, status, verb, hint) {
   return data.filter(({ row }) => row[column] > 0).map(({ row, rows }) => {
     const devices = perDevice(rows.filter((r) => status.test(r.ReportStatus || '')).map((r) => ({ id: r.IntuneDeviceId, name: r.DeviceName || r.IntuneDeviceId, user: r.UPN, time: utc(r.PspdpuLastModifiedTimeUtc), detail: '' })));
     const type = row.UnifiedPolicyType_loc;
-    return { key: row.PolicyId, title: `"${row.PolicyName}" ${verb} ${on(row[column])}`, text: [type && type !== 'Unknown' ? type + '.' : '', hint].filter(Boolean).join(' '), count: row[column], devices };
+    return { key: row.PolicyId, name: row.PolicyName, title: `"${row.PolicyName}" ${verb} ${on(row[column])}`, text: [type && type !== 'Unknown' ? type + '.' : '', hint].filter(Boolean).join(' '), count: row[column], devices };
   });
 }
 /* data = {check: Graph answer}; a check without an entry did not run */
@@ -447,18 +454,71 @@ export function checkFailures(data, devices, config, now) {
       if (!i.count) continue;
       const time = i.time ?? newest(i.devices);
       out.push({ id: `failure:${k}:${i.key}`, source: 'failure', rule: r.id, level: Number(r.highFrom) > 0 && i.count >= Number(r.highFrom) ? 'high' : r.level, title: i.title, text: (i.text + note(r)).trim(), link: i.link || '', who: '', area: k === 'scripts' || k === 'remediations' ? 'scripts' : CHECKS[k].tab,
-        count: i.count, devices: i.devices.slice(0, 50).map((d) => ({ name: d.name, user: d.user ? shortUser(d.user) : '', detail: d.detail || '', link: d.gone ? '' : deviceLink(d.id) })), ...(time ? { time } : {}) });
+        count: i.count, devices: i.devices.slice(0, 50).map((d) => ({ name: d.name, user: d.user ? shortUser(d.user) : '', detail: d.detail || '', link: d.gone ? '' : deviceLink(d.id) })), ...(i.related ? { related: i.related } : {}), ...(time ? { time } : {}) });
     }
   }
   return collect(out);
+}
+
+/* ---------- changes before a failure ---------- */
+export const CHANGE_DAYS = 7;
+const CHANGED = ['apps', 'policies', 'conflicts', 'compliance', 'scripts', 'remediations'];   // checks whose key is the ID of the app, policy or script
+// Audit log entries -> [{id, object, time, who, what}]. The first resource is the object, also for an assignment.
+export function changeRows(events) {
+  const out = [];
+  for (const e of events) {
+    const res = (e.resources || [])[0], type = e.activityType || '', key = Object.keys(ACTIONS).find((k) => isAction(k, type));
+    const what = !key ? '' : key === 'assignment' ? 'assigned' : /^create/.test(key) ? 'created' : /^change/.test(key) ? 'changed' : '';
+    if (!what || !res || !res.resourceId || (e.activityResult && !/^success$/i.test(e.activityResult))) continue;
+    out.push({ id: e.id, object: res.resourceId, time: e.activityDateTime, who: shortUser((e.actor && (e.actor.userPrincipalName || e.actor.applicationDisplayName)) || ''), what });
+  }
+  return out;
+}
+/* Puts the changes of an object next to its open failure: the last two before it and the last one after it.
+   This is only the order in time. Reports can be hours late, so it is a hint and not a cause. */
+export function addChanges(findings, changes) {
+  for (const f of findings) {
+    const [, check, ...key] = f.id.split(':');
+    if (f.source !== 'failure' || f.state !== 'open' || !CHANGED.includes(check)) continue;
+    const names = new Map([[key.join(':'), ''], ...(f.related || []).map((r) => [r.id, r.name])]);
+    const all = new Map((f.changes || []).map((c) => [c.id, c]));
+    for (const c of changes) if (names.has(c.object)) all.set(c.id, { id: c.id, time: c.time, who: c.who, what: c.what, name: names.get(c.object) });
+    const at = Date.parse(f.time), seen = new Set();
+    // Saving a policy several times in a row is one line
+    const rows = [...all.values()].filter((c) => Date.parse(c.time) > at - CHANGE_DAYS * DAY).sort((a, b) => Date.parse(b.time) - Date.parse(a.time))
+      .filter((c) => { const same = [c.who, c.what, c.name, Date.parse(c.time) > at].join('|'); return !seen.has(same) && seen.add(same); });
+    f.changes = [...rows.filter((c) => Date.parse(c.time) > at).slice(0, 1), ...rows.filter((c) => Date.parse(c.time) <= at).slice(0, 2)];
+  }
+}
+export function changeText(c, time) {
+  const h = Math.round(Math.abs(Date.parse(time) - Date.parse(c.time)) / 36e5), far = h < 1 ? 'less than 1 hour' : h === 1 ? '1 hour' : h < 48 ? `${h} hours` : days(Math.round(h / 24));
+  const object = c.name ? `"${c.name}"` : 'it';
+  return `${c.who} ${c.what === 'assigned' ? `changed the assignment${c.name ? ' of ' + object : ''}` : `${c.what} ${object}`}, ${far} ${Date.parse(c.time) > Date.parse(time) ? 'after' : 'before'} this finding`;
+}
+
+/* ---------- right-click actions: text for the clipboard ---------- */
+const clean = (s) => String(s || '').replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ').trim();
+export const deviceId = (d) => (/\/mdmDeviceId\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/i.exec(d.link || '') || [])[1] || '';
+export const errorCode = (f) => (/\b0x[0-9a-f]{8}\b/i.exec(f.text || '') || [])[0] || '';
+export function asText(f) {
+  return [f.title, f.text, ...(f.changes || []).map((c) => cap(changeText(c, f.time)) + '.'), ...(f.devices || []).map((d) => '- ' + [d.name, d.user, d.detail !== f.text && d.detail].filter(Boolean).map(clean).join(', ')),
+    (f.count || 0) > (f.devices || []).length && f.devices ? `- ${f.count - f.devices.length} more` : ''].filter(Boolean).join('\r\n');
+}
+// The extension has no write permission. It writes the command, the admin reads it and runs it in their own session.
+export function syncScript(devices) {
+  const rows = devices.map((d) => [deviceId(d), clean(d.name)]).filter(([id]) => id);
+  if (!rows.length) return '';
+  return ['# Asks these devices to sync with Intune. Read it before you run it.', "Connect-MgGraph -Scopes 'DeviceManagementManagedDevices.PrivilegedOperations.All'", '$ids = @(',
+    ...rows.map(([id, name]) => `    '${id}'   # ${name}`), ')', 'foreach ($id in $ids) {',
+    '    Invoke-MgGraphRequest -Method POST -Uri "https://graph.microsoft.com/v1.0/deviceManagement/managedDevices/$id/syncDevice"', '}', ''].join('\r\n');
 }
 
 /* ---------- export ---------- */
 export function toCsv(findings, separator = ',') {
   // A leading = + - @ would run as a formula in Excel
   const cell = (v) => { const s = String(v ?? '').replace(/\r?\n/g, ' '); return `"${(/^[=+\-@\t]/.test(s) ? "'" + s : s).replace(/"/g, '""')}"`; };
-  const rows = findings.map((f) => [f.time, LEVELS[f.level], f.state === 'known' ? 'existed at the first check' : f.state, f.source, f.title, f.text, (f.devices || []).map((d) => d.name).join(', '), f.resolvedAt]);
-  return '\ufeff' + [['Time (UTC)', 'Level', 'State', 'Source', 'Finding', 'Details', 'Devices', 'Fixed (UTC)'], ...rows].map((r) => r.map(cell).join(separator)).join('\r\n') + '\r\n';
+  const rows = findings.map((f) => [f.time, LEVELS[f.level], f.state === 'known' ? 'existed at the first check' : f.state, f.source, f.title, f.text, (f.devices || []).map((d) => d.name).join(', '), (f.changes || []).map((c) => changeText(c, f.time)).join('; '), f.resolvedAt]);
+  return '\ufeff' + [['Time (UTC)', 'Level', 'State', 'Source', 'Finding', 'Details', 'Devices', 'Changes', 'Fixed (UTC)'], ...rows].map((r) => r.map(cell).join(separator)).join('\r\n') + '\r\n';
 }
 
 /* ---------- stored list ---------- */
@@ -480,7 +540,7 @@ export function mergeFindings(old, found, checked, config, baselined, now) {
       byId.set(f.id, item);
       if (!known && f.level !== 'quiet') fresh.push(item);
     } else {
-      const item = { ...prev, title: f.title, level: f.level, rule: f.rule, text: prev.by ? f.text + ' ' + prev.by : f.text, ...(f.stage ? { stage: f.stage } : {}), ...(f.count ? { count: f.count, devices: f.devices, link: f.link } : {}) };
+      const item = { ...prev, title: f.title, level: f.level, rule: f.rule, text: prev.by ? f.text + ' ' + prev.by : f.text, ...(f.stage ? { stage: f.stage } : {}), ...(f.count ? { count: f.count, devices: f.devices, link: f.link, related: f.related } : {}) };
       if (f.count && prev.state !== 'known' && f.count >= prev.reported + Math.max(1, Math.ceil(prev.reported / 10))) { Object.assign(item, { state: 'open', time: now, was: prev.reported, reported: f.count }); if (f.level !== 'quiet') fresh.push(item); }
       if (f.stage > (prev.stage || 0)) { item.state = 'open'; item.time = now; if (f.level !== 'quiet') fresh.push(item); }
       byId.set(f.id, item);

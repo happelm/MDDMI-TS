@@ -9,7 +9,9 @@ This policy applies to the Microsoft Edge extension "Tenant Monitor for Microsof
 
 ## What the extension reads
 
-After you sign in, the extension reads Microsoft Graph with your account and with the read permissions that you or your admin granted. Depending on your rules, this includes names of users and devices, group members, policies, apps, assignments, audit log entries, connector and token status, waiting requests, app installation results, results and output of scripts and remediations, Autopilot deployments, Defender status and malware names. For Windows LAPS it reads only the dates, for BitLocker only the IDs of keys and devices. It has no permission to read local administrator passwords or recovery keys. It never writes to your tenant. It does not read the content of web pages, browsing history or passwords. A small script in the Intune admin center only tells the extension that the page was opened, so that it can sign in with the existing session of the browser, notices your first click, to open the side panel if you turned that on, and goes to the app or device when you click a finding. It does not read tokens of the admin center.
+After you sign in, the extension reads Microsoft Graph with your account and with the read permissions that you or your admin granted. Depending on your rules, this includes names of users and devices, group members, policies, apps, assignments, audit log entries, connector and token status, waiting requests, app installation results, results and output of scripts and remediations, Autopilot deployments, Defender status and malware names. For Windows LAPS it reads only the dates, for BitLocker only the IDs of keys and devices. It has no permission to read local administrator passwords or recovery keys. It never writes to your tenant. It does not read the content of web pages, browsing history or passwords. A small script in the Intune admin center only tells the extension that the page was opened, so that it can sign in with the existing session of the browser, notices your first click, to open the side panel if you turned that on, and goes to the app or device when you click a finding. It does not read tokens of the admin center. If you select text there and choose "Show findings for …" from the right-click menu, the extension uses this text as filter in the side panel. It does not send it anywhere.
+
+The right-click menu in the side panel copies text to the clipboard only when you choose an entry. "Search … on Microsoft Learn" opens learn.microsoft.com with the error code. A copied PowerShell script runs only if you run it yourself.
 
 ## Where the data goes
 
@@ -19,7 +21,7 @@ After you sign in, the extension reads Microsoft Graph with your account and wit
 
 ## What is stored
 
-- In the browser profile on your computer: tenant ID, client ID, your rules, the findings, the name of the last account you signed in with, and names and primary users of devices, so that a finding can name a device that was wiped. Findings can contain error texts and the last output line of a script.
+- In the browser profile on your computer: tenant ID, client ID, your rules, the findings, who created, changed or assigned an app, policy or script in the last 7 days, the name of the last account you signed in with, and names and primary users of devices, so that a finding can name a device that was wiped. Findings can contain error texts and the last output line of a script.
 - In memory only, until the browser closes: the sign-in tokens.
 - A CSV file, only if you export the findings. It contains names of users and devices.
 
@@ -34,4 +36,4 @@ After you sign in, the extension reads Microsoft Graph with your account and wit
 
 Questions and requests: [open an issue on GitHub](https://github.com/happelm/MDDMI-TS/issues). Do not post tenant data there.
 
-Last change: 2026-12-22
+Last change: 2026-12-23

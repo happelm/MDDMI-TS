@@ -1,4 +1,4 @@
-import { TABS, tabOf } from './engine.js';
+import { TABS, tabOf, changeText, asText, syncScript, errorCode, deviceId } from './engine.js';
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text) n.textContent = text; return n; };
 const send = async (cmd, arg) => {
@@ -21,7 +21,7 @@ const ICONS = {
   devices: 'M3 4h14v9H3zM7 16.5h6M10 13v3.5', policies: 'M5 2.5h7l3.5 3.5v11.5H5zM12 2.5V6h3.5M7.5 10h5M7.5 13.5h5', apps: 'M3 3h5.5v5.5H3zM11.5 3H17v5.5h-5.5zM3 11.5h5.5V17H3zM11.5 11.5H17V17h-5.5z',
   security: 'M10 2.5l6.5 2.5v4.5c0 4-2.7 6.7-6.5 8-3.8-1.3-6.5-4-6.5-8V5z', scripts: 'M3 4h14v12H3zM6 8l2.5 2L6 12M10.5 12.5H14', tenant: 'M10 2.5l6.5 2.5v4.5c0 4-2.7 6.7-6.5 8-3.8-1.3-6.5-4-6.5-8V5z', group: 'M7.5 9.5a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2 16.5c0-3 2.3-4.5 5.5-4.5s5.5 1.5 5.5 4.5M13.5 4a2.8 2.8 0 0 1 0 5.3M15 12.3c1.9.6 3 2 3 4.2',
   assignment: 'M10 17a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM10 13a3 3 0 1 0 0-6 3 3 0 0 0 0 6z', connector: 'M7 3v4M13 3v4M5 7h10v3a5 5 0 0 1-10 0zM10 15v3', request: 'M5 3h10M5 17h10M6 3c0 4 8 5.5 8 14M14 3c0 4-8 5.5-8 14',
-  check: 'M4 10.5l4 4 8-9', close: 'M5 5l10 10M15 5L5 15', refresh: 'M16.5 10a6.5 6.5 0 1 1-2-4.7M16.5 3v3.5H13', pause: 'M7 4v12M13 4v12', play: 'M6 4l10 6-10 6z',
+  more: 'M4.5 10h1M9.5 10h1M14.5 10h1', check: 'M4 10.5l4 4 8-9', close: 'M5 5l10 10M15 5L5 15', refresh: 'M16.5 10a6.5 6.5 0 1 1-2-4.7M16.5 3v3.5H13', pause: 'M7 4v12M13 4v12', play: 'M6 4l10 6-10 6z',
   settings: 'M3 6h7M14 6h3M12 4v4M3 14h3M10 14h7M8 12v4'
 };
 const icon = (name) => {
@@ -35,8 +35,8 @@ const kindOf = (f) => (ICONS[f.area] ? f.area : { device: 'devices', group: 'gro
 function deviceList(f) {
   const box = el('details', 'devs'), names = f.devices.slice(0, 3).map((d) => d.name).join(', '), more = Math.max(f.count || 0, f.devices.length) - 3;
   box.append(el('summary', '', names + (more > 0 ? ` and ${more} more` : '')), el('ul'));
-  box.lastChild.append(...f.devices.map((d) => {
-    const li = el('li');
+  box.lastChild.append(...f.devices.map((d, n) => {
+    const li = el('li'); li.dataset.n = n;
     if (isOwnLink(d.link)) { const a = el('a', '', d.name); a.href = d.link; a.target = '_blank'; a.rel = 'noopener'; li.append(a); } else li.append(d.name);
     const info = [d.user, d.detail !== f.text && d.detail].filter(Boolean).join(', ');
     if (info) li.append(el('span', '', ' ' + info));
@@ -49,15 +49,80 @@ function deviceList(f) {
 }
 const isOwnLink = (u) => /^https:\/\/(intune|entra)\.microsoft\.com\//.test(u || '');
 
+/* ---------- right-click menu: copy, open, dismiss. Nothing here changes the tenant. ---------- */
+const copy = (text, what) => async () => { try { await navigator.clipboard.writeText(text); say(what + ' copied'); } catch { say('The browser did not allow copying'); } };
+let sayTimer;
+function say(text) { $('toast').textContent = text; $('toast').hidden = false; clearTimeout(sayTimer); sayTimer = setTimeout(() => { $('toast').hidden = true; }, 2500); }
+function deviceActions(d) {
+  const out = [];
+  if (isOwnLink(d.link)) out.push(['Open device in Intune', () => send('open', d.link)]);
+  out.push(['Copy device name', copy(d.name, 'Device name')]);
+  if (d.user) out.push(['Copy user', copy(d.user, 'User')]);
+  out.push(['Show all findings for this device', () => find(d.name)]);
+  if (deviceId(d)) out.push(['Copy PowerShell to sync this device', copy(syncScript([d]), 'Script')]);
+  return out;
+}
+function actionsFor(f) {
+  const out = [], names = (f.devices || []).map((d) => d.name), code = errorCode(f), script = syncScript(f.devices || []);
+  if (isOwnLink(f.link)) out.push([`Open in ${f.link.startsWith('https://entra.') ? 'Entra' : 'Intune'}`, () => send('open', f.link)]);
+  out.push(['Copy finding as text', copy(asText(f), 'Finding')]);
+  if (names.length) out.push([names.length === 1 ? 'Copy device name' : `Copy ${names.length} device names`, copy(names.join('\r\n'), names.length === 1 ? 'Device name' : 'Device names')]);
+  if (code) out.push([`Search ${code} on Microsoft Learn`, () => chrome.tabs.create({ url: 'https://learn.microsoft.com/search/?terms=' + encodeURIComponent(code) })]);
+  if (script) out.push(['Copy PowerShell to sync the devices', copy(script, 'Script')]);
+  if (f.state === 'open') out.push(['Dismiss', () => send('dismiss', [f.id])]);
+  return out;
+}
+let menuFrom = null;
+function closeMenu(back) { if ($('menu').hidden) return; $('menu').hidden = true; if (back && menuFrom && menuFrom.isConnected) menuFrom.focus(); }
+function openMenu(actions, x, y, from) {
+  const menu = $('menu');
+  menuFrom = from;
+  menu.replaceChildren(...actions.map(([label, run]) => { const b = el('button', '', label); b.setAttribute('role', 'menuitem'); b.addEventListener('click', () => { closeMenu(true); run(); }); return b; }));
+  menu.hidden = false;
+  menu.style.left = Math.max(8, Math.min(x, innerWidth - menu.offsetWidth - 8)) + 'px';
+  menu.style.top = Math.max(8, Math.min(y, innerHeight - menu.offsetHeight - 8)) + 'px';
+  menu.firstChild.focus();
+}
+$('menu').addEventListener('keydown', (e) => {
+  const all = [...$('menu').children], i = all.indexOf(document.activeElement), to = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: all.length - 1 }[e.key];
+  if (to !== undefined) { e.preventDefault(); all[(to + all.length) % all.length].focus(); }
+  if (e.key === 'Escape' || e.key === 'Tab') { e.preventDefault(); closeMenu(true); }
+});
+document.addEventListener('pointerdown', (e) => { if (!e.target.closest('#menu')) closeMenu(); });
+window.addEventListener('scroll', () => closeMenu(), { passive: true });
+window.addEventListener('blur', () => closeMenu());
+
+function find(text) { tab = ''; person = ''; $('filter').value = text; draw(); }
+// Text that was right-clicked in the admin center
+async function findSelected() {
+  const { find: text } = await chrome.storage.session.get('find');
+  if (text) { await chrome.storage.session.remove('find'); find(text); }
+}
+
 function row(f) {
   const li = el('li', [f.level === 'high' && f.state === 'open' && 'high', known && !known.has(f.id) && 'new'].filter(Boolean).join(' ')), kind = el('div', 'kind'), box = el('div'), title = el('div', 't'), side = el('div', 'side'), time = el('time', '', clock(f.time));
   kind.append(icon(kindOf(f)));
   time.title = new Date(f.time).toLocaleString();
   if (isOwnLink(f.link)) { const a = el('a', '', f.title); a.href = f.link; a.target = '_blank'; a.rel = 'noopener'; title.append(a); } else title.textContent = f.title;
   box.append(title, el('div', 'd', f.text + (f.was ? ` Before: ${f.was}.` : '') + (f.state === 'resolved' ? ` Fixed ${clock(f.resolvedAt)}.` : '')));
+  if (f.changes && f.changes.length) {
+    const ul = el('ul', 'chg');
+    ul.title = 'From the Intune audit log. Only the order in time, not proof of the cause.';
+    ul.append(...f.changes.map((c) => { const c1 = el('li', '', changeText(c, f.time)); c1.title = new Date(c.time).toLocaleString(); return c1; }));
+    box.append(ul);
+  }
   if (f.devices && f.devices.length) box.append(deviceList(f));
   side.append(time);
   if (f.state === 'open') { const b = el('button'); b.append(icon('close')); b.title = 'Dismiss'; b.setAttribute('aria-label', 'Dismiss: ' + f.title); b.addEventListener('click', () => send('dismiss', [f.id])); side.append(b); }
+  const more = el('button', 'more'); more.append(icon('more')); more.title = 'Actions'; more.setAttribute('aria-label', 'Actions: ' + f.title); more.setAttribute('aria-haspopup', 'menu');
+  more.addEventListener('click', () => { const r = more.getBoundingClientRect(); openMenu(actionsFor(f), r.right, r.bottom, more); });
+  side.append(more);
+  li.addEventListener('contextmenu', (e) => {
+    if (String(getSelection())) return;   // selected text: the menu of the browser
+    e.preventDefault();
+    const at = e.target.closest('.devs li[data-n]'), r = e.target.getBoundingClientRect(), key = !e.clientX && !e.clientY;
+    openMenu(at ? deviceActions(f.devices[at.dataset.n]) : actionsFor(f), key ? r.left : e.clientX, key ? r.bottom : e.clientY, e.target.closest('a, button, summary') || more);
+  });
   li.append(kind, box, side);
   return li;
 }
@@ -152,5 +217,6 @@ $('settings').append(icon('settings'));
 $('none').firstChild.append(icon('check'));
 window.addEventListener('scroll', () => document.querySelector('header').classList.toggle('line', scrollY > 0), { passive: true });
 for (const id of ['settings', 'setup']) $(id).addEventListener('click', () => chrome.runtime.openOptionsPage());
-chrome.storage.onChanged.addListener(draw);
+chrome.storage.onChanged.addListener((c) => (c.find ? findSelected() : draw()));
+findSelected();
 draw();

@@ -1,4 +1,4 @@
-import { current, checkAudit, checkGroups, checkAssignments, checkDevices, checkConnectors, checkRequests, checkFailures, connectorRows, table, CHECKS, mergeFindings, CONNECTORS, NOTIFY, STATES, groupPattern, problems, scopesFor, shortUser } from './engine.js';
+import { current, checkAudit, checkGroups, checkAssignments, checkDevices, checkConnectors, checkRequests, checkFailures, changeRows, addChanges, CHANGE_DAYS, connectorRows, table, CHECKS, mergeFindings, CONNECTORS, NOTIFY, STATES, groupPattern, problems, scopesFor, shortUser } from './engine.js';
 import { getToken, signIn, SignInNeeded } from './auth.js';
 import { demoGraph } from './demo.js';
 
@@ -205,7 +205,7 @@ async function poll(force) {
   if (running) return;
   const cfg = await settings();
   if (cfg.paused || (!cfg.demo && (!cfg.tenantId || !cfg.clientId))) return;
-  const saved = await local.get(['memory', 'findings', 'processed', 'since', 'status', 'lastAssign', 'lastConnect', 'lastFailure', 'waitUntil', 'baselined']);
+  const saved = await local.get(['memory', 'findings', 'processed', 'since', 'status', 'lastAssign', 'lastConnect', 'lastFailure', 'waitUntil', 'baselined', 'changes', 'lastChange']);
   if (saved.waitUntil && saved.waitUntil > Date.now()) return;
   running = true;
   const { config } = cfg, now = new Date().toISOString();
@@ -214,7 +214,7 @@ async function poll(force) {
   const status = { lastTry: now, lastOk: (saved.status || {}).lastOk || '' };
   let { findings = [], processed = [], baselined = [], since } = saved;
   if (cfg.demo) baselined = config.rules.filter((r) => r.onlyNew).map((r) => r.id);   // the demo also shows what "Only new findings" would skip
-  let lastAssign = saved.lastAssign || 0, lastConnect = saved.lastConnect || 0, lastFailure = saved.lastFailure || 0, waitUntil = 0, devices = null;
+  let lastAssign = saved.lastAssign || 0, lastConnect = saved.lastConnect || 0, lastFailure = saved.lastFailure || 0, waitUntil = 0, devices = null, { changes = [], lastChange } = saved;
   // Sources without an active rule count as checked: their old findings disappear.
   const found = [], errors = [], checked = STATES.filter((t) => !rules(t).length);
   try {
@@ -260,6 +260,13 @@ async function poll(force) {
       for (const k of kinds) if (devices || !NEED_DEVICES.includes(k)) await step(CHECKS[k].label, async () => { data[k] = await FAILURE_SOURCES[k](cfg); checked.push('failure:' + k); });
       found.push(...checkFailures(data, devices || [], config, Date.now()));
       if (errors.length === before && (devices || !NEED_DEVICES.some((k) => kinds.has(k)))) checked.push('failure');
+      // Who changed the app or policy before it failed? Only if the rules already need the permission for the audit log.
+      if (scopesFor(config).includes('DeviceManagementApps.Read.All')) await step('Recent changes', async () => {
+        const oldest = Date.now() - CHANGE_DAYS * 864e5, from = new Date(lastChange ? Math.max(oldest, Date.parse(lastChange) - 30 * 60000) : oldest);
+        const rows = changeRows(await graphAll(cfg, `deviceManagement/auditEvents?$filter=activityDateTime ge ${from.toISOString().slice(0, 19)}Z&$orderby=activityDateTime desc&$select=id,activityDateTime,activityType,activityResult,actor,resources&$top=100`));
+        changes = [...new Map([...changes, ...rows].map((c) => [c.id, c])).values()].filter((c) => Date.parse(c.time) > oldest).slice(-3000);
+        lastChange = now;
+      });
       if (!waitUntil) lastFailure = Date.now();   // also after an error: a missing permission must not cause a full read every minute
     }
     if (rules('request').length) {
@@ -271,10 +278,11 @@ async function poll(force) {
     // Read the list again: something may have been dismissed in the meantime
     const current = (await local.get('findings')).findings || findings;
     const merged = mergeFindings(current, found, checked, config, baselined, now);
+    addChanges(merged.list, changes);
     await step('Entra audit log', () => addAuthors(cfg, merged.list));
     status.error = errors.join(' ');
     if (!errors.length) status.lastOk = now;
-    await local.set({ findings: merged.list, baselined: merged.baselined, memory, processed, lastAssign, lastConnect, lastFailure, waitUntil, status, ...(since ? { since } : {}) });
+    await local.set({ findings: merged.list, baselined: merged.baselined, memory, processed, lastAssign, lastConnect, lastFailure, waitUntil, changes, status, ...(lastChange ? { lastChange } : {}), ...(since ? { since } : {}) });
     await showFresh(cfg, merged.fresh.map((f) => merged.list.find((x) => x.id === f.id) || f));
   } catch (e) {
     if (e instanceof SignInNeeded) {
@@ -289,9 +297,21 @@ async function setAlarm() {
   const minutes = Math.max(1, Number((await settings()).config.interval) || 1), old = await chrome.alarms.get('poll');
   if (!old || old.periodInMinutes !== minutes) await chrome.alarms.create('poll', { periodInMinutes: minutes, delayInMinutes: 0.5 });
 }
-chrome.runtime.onInstalled.addListener(async (d) => { await setAlarm(); await badge(); if (d.reason === 'install') chrome.runtime.openOptionsPage(); });
+chrome.runtime.onInstalled.addListener(async (d) => { addMenu(); await setAlarm(); await badge(); if (d.reason === 'install') chrome.runtime.openOptionsPage(); });
 chrome.runtime.onStartup.addListener(async () => { await setAlarm(); await badge(); });
 chrome.alarms.onAlarm.addListener((a) => { if (a.name === 'poll') poll(); });
+
+// Right-click on selected text in the admin center, for example a device name. The extension sees only this text, and only after the click.
+function addMenu() {
+  chrome.contextMenus.removeAll(() => chrome.contextMenus.create({ id: 'find', title: 'Show findings for "%s"', contexts: ['selection'],
+    // Many pages of the admin center are frames from portal.azure.net
+    documentUrlPatterns: ['https://intune.microsoft.com/*', 'https://entra.microsoft.com/*', 'https://*.portal.azure.net/*'] }));
+}
+chrome.contextMenus.onClicked.addListener((info, tab) => {
+  if (info.menuItemId !== 'find' || !tab) return;
+  chrome.sidePanel.open({ windowId: tab.windowId }).catch(() => {});   // first, directly after the click
+  chrome.storage.session.set({ find: (info.selectionText || '').trim().slice(0, 100) });
+});
 
 const isOwnLink = (u) => /^https:\/\/(intune|entra)\.microsoft\.com\//.test(u || '');
 // Uses the open admin center: the current tab first, then another one in the window. A new tab only if there is none.
@@ -370,7 +390,7 @@ const COMMANDS = {
   // Device names and owners stay: Graph no longer returns them after a wipe
   async reset() {
     while (running) await new Promise((r) => setTimeout(r, 200));   // a running check would write its result afterwards
-    await local.remove(['findings', 'processed', 'since', 'status', 'lastAssign', 'lastConnect', 'lastFailure', 'waitUntil', 'baselined']);
+    await local.remove(['findings', 'processed', 'since', 'status', 'lastAssign', 'lastConnect', 'lastFailure', 'waitUntil', 'baselined', 'changes', 'lastChange']);
     await badge();
   }
 };
