@@ -155,13 +155,15 @@ const TEMPLATES = {
     { type: 'failure', checks: ['conflicts', 'autopilot', 'defender', 'malware'], days: 7, highFrom: 0, level: 'high' },
     { type: 'failure', checks: ['compliance', 'actions', 'stale', 'laps', 'bitlocker'], days: 14, highFrom: 0, level: 'normal' },
     { type: 'connector', connectors: ['apns', 'vpp', 'ade', 'play', 'mtd', 'autopilot'], names: '*', expireDays: 30, syncDays: 3, level: 'high' },
-    { type: 'request', requests: ['approval', 'health'], level: 'normal' }] },
+    { type: 'request', requests: ['approval', 'health'], level: 'normal' },
+    { type: 'pattern', checks: ['burst', 'fleet', 'short', 'unassigned', 'overwrite', 'repeat'], min: 5, level: 'normal' }] },
   changes: { name: 'Intune Monitor', interval: 5, lookbackHours: 4, prefixes: '', ignoreActors: '', notify: 'off', rules: [
     { type: 'failure', checks: ['apps', 'policies', 'scripts', 'remediations'], days: 14, highFrom: 3, level: 'normal' },
     { type: 'failure', checks: ['conflicts', 'autopilot', 'defender', 'malware'], days: 7, highFrom: 0, level: 'high' },
     { type: 'failure', checks: ['compliance', 'actions', 'stale', 'laps', 'bitlocker'], days: 14, highFrom: 0, level: 'normal' },
     { type: 'connector', connectors: ['apns', 'vpp', 'ade', 'play', 'mtd', 'autopilot'], names: '*', expireDays: 30, syncDays: 3, level: 'high' },
     { type: 'request', requests: ['approval', 'health'], level: 'normal' },
+    { type: 'pattern', checks: ['burst', 'fleet', 'short', 'unassigned', 'overwrite', 'repeat'], min: 5, level: 'normal' },
     { type: 'audit', actions: ['wipe', 'retire', 'deleteDevice'], actor: 'any', object: 'any', level: 'high' },
     { type: 'audit', actions: ['deletePolicy', 'deleteApp', 'deleteScript'], actor: 'any', object: 'any', level: 'high' },
     { type: 'audit', actions: ['roles', 'approval'], actor: 'any', object: 'any', level: 'high' },
@@ -178,6 +180,7 @@ for (const t of Object.values(TEMPLATES)) t.rules = t.rules.map((r, i) => ({ id:
     connector: { connectors: ['apns', 'vpp', 'ade'], names: '*', expireDays: 30, syncDays: 3, onlyNew: false },
     request: { requests: ['approval'], onlyNew: false },
     failure: { checks: ['apps', 'policies', 'conflicts'], days: 14, highFrom: 3, onlyNew: false },
+    pattern: { checks: ['burst', 'fleet', 'short', 'unassigned', 'overwrite', 'repeat'], min: 5, onlyNew: false },
     group: { groups: '', condition: 'named', value: '', author: false, onlyNew: false } };
   const KEY = 'intune-monitor-builder';
   const copy = (o) => JSON.parse(JSON.stringify(o));
@@ -237,22 +240,24 @@ for (const t of Object.values(TEMPLATES)) t.rules = t.rules.map((r, i) => ({ id:
       return [picks('Failures', r, 'checks', E.CHECKS, true), (days || from) && part('Conditions', row(
         days && field('Days', input(r, 'days', '14', 'number'), 'Without contact, and look back for Autopilot.'),
         from && field('Important from', input(r, 'highFrom', '3', 'number'), 'Devices. 0 = never.')))]; },
+    pattern: (r) => [picks('Patterns', r, 'checks', E.PATTERNS, true), r.checks.some((c) => c === 'burst' || c === 'repeat') && part('Conditions', row(field('From', input(r, 'min', '5', 'number'), 'Things or repeats without a break of 30 minutes.')))],
     request: (r) => [picks('Requests and issues', r, 'requests', E.REQUESTS)]
   };
   const KIND = {
     failure: ['Failures', 'Apps, policies, scripts, Autopilot, Defender, LAPS, BitLocker'],
     connector: ['Connectors and tokens', 'Apple certificates and tokens, Managed Google Play, Mobile Threat Defense, app secrets'],
     request: ['Requests and issues', 'Waiting approvals, elevation requests, open Intune service issues'],
+    pattern: ['Audit log patterns', 'Conclusions from several entries: mass deletes, rollouts without a pilot, short or missing assignments'],
     audit: ['Audit log', 'Who wiped, deleted or changed something'],
     assignment: ['Assignments', 'Policies and apps assigned to All devices, All users or a group'],
     device: ['Device state', 'Noncompliant, not synced, not encrypted or low on disk space, one finding per device'],
     group: ['Group members', 'Devices that should not be in a group'] };
   // Title of a rule: your name, otherwise what it looks for
   const SHORT = { apps: 'apps', policies: 'policies', conflicts: 'conflicts', compliance: 'compliance', autopilot: 'Autopilot', remediations: 'remediations', scripts: 'scripts', actions: 'remote actions', stale: 'devices without contact', defender: 'Defender', malware: 'malware', laps: 'LAPS', bitlocker: 'BitLocker',
-    apns: 'Apple push certificate', vpp: 'VPP', ade: 'ADE', play: 'Google Play', mtd: 'Mobile Threat Defense', appCreds: 'app secrets', approval: 'approvals', elevation: 'EPM requests', health: 'service issues' };
+    apns: 'Apple push certificate', vpp: 'VPP', ade: 'ADE', play: 'Google Play', mtd: 'Mobile Threat Defense', appCreds: 'app secrets', burst: 'mass deletes', fleet: 'no pilot group', short: 'short assignments', unassigned: 'not assigned', overwrite: 'overwritten changes', repeat: 'repeated actions', approval: 'approvals', elevation: 'EPM requests', health: 'service issues' };
   const first = (names) => names.length > 4 ? `${names.slice(0, 3).join(', ')} +${names.length - 3}` : names.join(', ');
   const auto = (r) => {
-    const t = { failure: () => first(r.checks.map((c) => SHORT[c])), request: () => first(r.requests.map((q) => SHORT[q])),
+    const t = { failure: () => first(r.checks.map((c) => SHORT[c])), request: () => first(r.requests.map((q) => SHORT[q])), pattern: () => first(r.checks.map((c) => SHORT[c])),
       connector: () => first(r.connectors.map((c) => (c === 'autopilot' ? 'Autopilot sync' : SHORT[c]))),
       audit: () => first(r.actions.map((a) => E.ACTIONS[a].label.replace(/ \(.*/, '').replace(/^./, (x) => x.toLowerCase()))),
       assignment: () => r.targets.length && 'Assigned to ' + first(r.targets.map((x) => (x === 'group' ? r.targetValue || 'a group' : E.TARGETS[x]))),
@@ -335,7 +340,16 @@ for (const t of Object.values(TEMPLATES)) t.rules = t.rules.map((r, i) => ({ id:
     const failure = (text, check, data, devices) => ({ type: 'failure', text, run: () => E.checkFailures({ [check]: data }, devices || [d1, d2], config, now) });
     const appFails = (n, name) => [{ row: { ApplicationId: 'a', DisplayName: name, FailedDeviceCount: n }, rows: [{ DeviceId: 'd1', DeviceName: d1.deviceName, InstallState: 2, HexErrorCode: '0x87D30006', AppInstallStateDetails_loc: 'Invalid detection rule or unable to parse detection rule.', LastModifiedDateTime: at(2) }] }];
     const policy = (name, more) => [{ row: { PolicyId: 'p', PolicyName: name, NumberOfNonCompliantOrErrorDevices: 0, NumberOfConflictDevices: 0, ...more }, rows: [] }];
+    // [hours ago, account, activity, name, object ID, target]
+    const pattern = (text, ...events) => ({ type: 'pattern', text, run: () => E.checkPatterns(E.changeRows(events.map(([h, u, activityType, displayName, resourceId, to], i) => ({ id: 'e' + i, activityDateTime: at(h), activityType, actor: { userPrincipalName: up(u) }, resources: [{ displayName, resourceId }, ...(to ? [{ modifiedProperties: [{ displayName: 'Target.Type', newValue: to + 'AssignmentTarget' }, { displayName: 'Target.GroupId', newValue: to === 'Group' ? 'g' : '<null>' }] }] : [])] }))), memory(), config, now) });
+    const POLICY = 'DeviceManagementConfigurationPolicy';
     const out = [
+      pattern('admin deletes 8 apps within 7 minutes', ...[0, 1, 2, 3, 4, 5, 6, 7].map((n) => [2 + n / 60, 'admin', 'Delete MobileApp', 'App ' + (n + 1), 'a' + n])),
+      pattern(`${u1} assigns a new policy directly to All devices`, [3, u1, 'Create ' + POLICY, 'Win Power Settings', 'p'], [2.9, u1, `Create ${POLICY}Assignment`, 'Win Power Settings', 'p', 'AllDevices']),
+      pattern(`${u1} deletes a policy 40 minutes after assigning it`, [3, u1, `Create ${POLICY}Assignment`, 'Win USB Block', 'p', 'Group'], [2.33, u1, 'Delete ' + POLICY, 'Win USB Block', 'p']),
+      pattern(`${u2} creates an update ring and never assigns it`, [30, u2, 'Create DeviceConfiguration', 'Broad Ring', 'p']),
+      pattern(`${u2} changes a policy 25 minutes after ${u1}`, [3, u1, 'Patch ' + POLICY, 'Win Firewall', 'p'], [2.58, u2, 'Patch ' + POLICY, 'Win Firewall', 'p']),
+      pattern(`${u2} syncs the same device 6 times`, ...[0, 1, 2, 3, 4, 5].map((n) => [1 + n / 20, u2, 'syncDevice ManagedDevice', 'syncDevice', 'd1'])),
       failure('The app "Citrix Workspace" fails on 12 devices', 'apps', appFails(12, 'Citrix Workspace')), failure('The app "VLC" fails on 1 device', 'apps', appFails(1, 'VLC')),
       failure('The policy "iOS VPN" has an error on 1 device', 'policies', policy('iOS VPN', { NumberOfNonCompliantOrErrorDevices: 1 })), failure('"Win Edge Baseline" conflicts on 2 devices', 'conflicts', policy('Win Edge Baseline', { NumberOfConflictDevices: 2 })),
       failure('5 devices do not meet the policy "Win Compliance"', 'compliance', policy('Win Compliance', { NumberOfNonCompliantOrErrorDevices: 5 })),

@@ -1,10 +1,11 @@
-import { current, checkAudit, checkGroups, checkAssignments, checkDevices, checkConnectors, checkRequests, checkFailures, changeRows, addChanges, CHANGE_DAYS, connectorRows, table, CHECKS, mergeFindings, CONNECTORS, NOTIFY, STATES, groupPattern, problems, scopesFor, shortUser } from './engine.js';
+import { current, checkAudit, checkGroups, checkAssignments, checkDevices, checkConnectors, checkRequests, checkFailures, changeRows, addChanges, checkPatterns, CHANGE_DAYS, KEEP_DAYS, connectorRows, table, CHECKS, mergeFindings, CONNECTORS, NOTIFY, STATES, groupPattern, problems, scopesFor, shortUser } from './engine.js';
 import { getToken, signIn, SignInNeeded } from './auth.js';
 import { demoGraph } from './demo.js';
 
 const ASSIGNMENT_EVERY_MS = 5 * 60 * 1000;
 const CONNECTORS_EVERY_MS = 60 * 60 * 1000;
 const FAILURES_EVERY_MS = 60 * 60 * 1000;
+const TRAIL_EVERY_MS = 15 * 60 * 1000;
 const MAX_GROUPS = 200;
 const local = chrome.storage.local;
 let running = false;
@@ -142,14 +143,16 @@ async function withRuns(cfg, rows, type) {
 }
 const most = (column) => (a, b) => b[column] - a[column];
 const configuration = async (cfg, column) => withDevices(cfg, (await report(cfg, 'getConfigurationPolicyNonComplianceSummaryReport')).filter((r) => r[column] > 0).sort(most(column)), 'getConfigurationPolicyNonComplianceReport', 'PolicyId');
+// The audit log has no names of scripts
+const keepNames = (names, rows) => { for (const r of rows) names[r.id] = r.displayName; return rows; };
 const FAILURE_SOURCES = {
   apps: async (cfg) => withDevices(cfg, (await report(cfg, 'getFailedMobileAppsReport', ['FailedDeviceCount desc'], (last) => last.FailedDeviceCount > 0)).filter((r) => r.FailedDeviceCount > 0), 'retrieveDeviceAppInstallationStatusReport', 'ApplicationId'),
   policies: (cfg) => configuration(cfg, 'NumberOfNonCompliantOrErrorDevices'),
   conflicts: (cfg) => configuration(cfg, 'NumberOfConflictDevices'),
   compliance: async (cfg) => withDevices(cfg, (await report(cfg, 'getCompliancePolicyNonComplianceSummaryReport')).sort(most('NumberOfNonCompliantOrErrorDevices')), 'getCompliancePolicyNonComplianceReport', 'PolicyId'),
   autopilot: (cfg) => graphAll(cfg, "deviceManagement/autopilotEvents?$filter=deploymentState eq 'failure'"),
-  remediations: async (cfg) => withRuns(cfg, (await graphAll(cfg, 'deviceManagement/deviceHealthScripts?$expand=runSummary&$select=id,displayName,runSummary')).filter(({ runSummary: s }) => s && (s.issueReoccurredDeviceCount || s.remediationScriptErrorDeviceCount || s.detectionScriptErrorDeviceCount)), 'deviceHealthScripts'),
-  scripts: async (cfg) => withRuns(cfg, await graphAll(cfg, 'deviceManagement/deviceManagementScripts?$select=id,displayName'), 'deviceManagementScripts'),
+  remediations: async (cfg, names) => withRuns(cfg, keepNames(names, await graphAll(cfg, 'deviceManagement/deviceHealthScripts?$expand=runSummary&$select=id,displayName,runSummary')).filter(({ runSummary: s }) => s && (s.issueReoccurredDeviceCount || s.remediationScriptErrorDeviceCount || s.detectionScriptErrorDeviceCount)), 'deviceHealthScripts'),
+  scripts: async (cfg, names) => withRuns(cfg, keepNames(names, await graphAll(cfg, 'deviceManagement/deviceManagementScripts?$select=id,displayName')), 'deviceManagementScripts'),
   actions: async (cfg) => { const out = []; for (const s of ['pending', 'active', 'failed']) out.push(...await graphAll(cfg, `deviceManagement/remoteActionAudits?$filter=actionState eq '${s}'`)); return out; },
   stale: async () => [],   // the device list is enough
   defender: (cfg) => report(cfg, 'getUnhealthyDefenderAgentsReport'),
@@ -205,7 +208,7 @@ async function poll(force) {
   if (running) return;
   const cfg = await settings();
   if (cfg.paused || (!cfg.demo && (!cfg.tenantId || !cfg.clientId))) return;
-  const saved = await local.get(['memory', 'findings', 'processed', 'since', 'status', 'lastAssign', 'lastConnect', 'lastFailure', 'waitUntil', 'baselined', 'changes', 'lastChange']);
+  const saved = await local.get(['memory', 'findings', 'processed', 'since', 'status', 'lastAssign', 'lastConnect', 'lastFailure', 'waitUntil', 'baselined', 'trail', 'lastTrail']);
   if (saved.waitUntil && saved.waitUntil > Date.now()) return;
   running = true;
   const { config } = cfg, now = new Date().toISOString();
@@ -214,7 +217,7 @@ async function poll(force) {
   const status = { lastTry: now, lastOk: (saved.status || {}).lastOk || '' };
   let { findings = [], processed = [], baselined = [], since } = saved;
   if (cfg.demo) baselined = config.rules.filter((r) => r.onlyNew).map((r) => r.id);   // the demo also shows what "Only new findings" would skip
-  let lastAssign = saved.lastAssign || 0, lastConnect = saved.lastConnect || 0, lastFailure = saved.lastFailure || 0, waitUntil = 0, devices = null, { changes = [], lastChange } = saved;
+  let lastAssign = saved.lastAssign || 0, lastConnect = saved.lastConnect || 0, lastFailure = saved.lastFailure || 0, waitUntil = 0, devices = null, { trail = [], lastTrail } = saved;
   // Sources without an active rule count as checked: their old findings disappear.
   const found = [], errors = [], checked = STATES.filter((t) => !rules(t).length);
   try {
@@ -257,17 +260,21 @@ async function poll(force) {
     }
     if (rules('failure').length && (force || Date.now() - lastFailure >= FAILURES_EVERY_MS - 5000)) {
       const kinds = new Set(rules('failure').flatMap((r) => r.checks)), before = errors.length, data = {};
-      for (const k of kinds) if (devices || !NEED_DEVICES.includes(k)) await step(CHECKS[k].label, async () => { data[k] = await FAILURE_SOURCES[k](cfg); checked.push('failure:' + k); });
+      for (const k of kinds) if (devices || !NEED_DEVICES.includes(k)) await step(CHECKS[k].label, async () => { data[k] = await FAILURE_SOURCES[k](cfg, memory.names); checked.push('failure:' + k); });
       found.push(...checkFailures(data, devices || [], config, Date.now()));
       if (errors.length === before && (devices || !NEED_DEVICES.some((k) => kinds.has(k)))) checked.push('failure');
-      // Who changed the app or policy before it failed? Only if the rules already need the permission for the audit log.
-      if (scopesFor(config).includes('DeviceManagementApps.Read.All')) await step('Recent changes', async () => {
-        const oldest = Date.now() - CHANGE_DAYS * 864e5, from = new Date(lastChange ? Math.max(oldest, Date.parse(lastChange) - 30 * 60000) : oldest);
-        const rows = changeRows(await graphAll(cfg, `deviceManagement/auditEvents?$filter=activityDateTime ge ${from.toISOString().slice(0, 19)}Z&$orderby=activityDateTime desc&$select=id,activityDateTime,activityType,activityResult,actor,resources&$top=100`));
-        changes = [...new Map([...changes, ...rows].map((c) => [c.id, c])).values()].filter((c) => Date.parse(c.time) > oldest).slice(-3000);
-        lastChange = now;
-      });
       if (!waitUntil) lastFailure = Date.now();   // also after an error: a missing permission must not cause a full read every minute
+    }
+    // One copy of the audit log for two things: who changed an app or policy before it failed, and patterns over several entries.
+    // Only if the rules already need the permission for the audit log.
+    if ((rules('failure').length || rules('pattern').length) && scopesFor(config).includes('DeviceManagementApps.Read.All')) {
+      if (force || !lastTrail || Date.now() - Date.parse(lastTrail) >= TRAIL_EVERY_MS - 5000) await step('Recent changes', async () => {
+        const day = 864e5, from = new Date(lastTrail ? Math.max(Date.now() - CHANGE_DAYS * day, Date.parse(lastTrail) - 30 * 60000) : Date.now() - CHANGE_DAYS * day);
+        const rows = changeRows(await graphAll(cfg, `deviceManagement/auditEvents?$filter=activityDateTime ge ${from.toISOString().slice(0, 19)}Z&$orderby=activityDateTime desc&$select=id,activityDateTime,activityType,activityResult,actor,resources&$top=100`));
+        trail = [...new Map([...trail, ...rows].map((c) => [c.id, c])).values()].filter((c) => Date.parse(c.time) > Date.now() - KEEP_DAYS * day).sort((a, b) => Date.parse(a.time) - Date.parse(b.time)).slice(-5000);
+        lastTrail = now;
+      });
+      if (rules('pattern').length && lastTrail) { found.push(...checkPatterns(trail, memory, config, Date.now())); checked.push('pattern'); }
     }
     if (rules('request').length) {
       const kinds = new Set(rules('request').flatMap((r) => r.requests)), before = errors.length, data = {};
@@ -278,11 +285,11 @@ async function poll(force) {
     // Read the list again: something may have been dismissed in the meantime
     const current = (await local.get('findings')).findings || findings;
     const merged = mergeFindings(current, found, checked, config, baselined, now);
-    addChanges(merged.list, changes);
+    addChanges(merged.list, trail);
     await step('Entra audit log', () => addAuthors(cfg, merged.list));
     status.error = errors.join(' ');
     if (!errors.length) status.lastOk = now;
-    await local.set({ findings: merged.list, baselined: merged.baselined, memory, processed, lastAssign, lastConnect, lastFailure, waitUntil, changes, status, ...(lastChange ? { lastChange } : {}), ...(since ? { since } : {}) });
+    await local.set({ findings: merged.list, baselined: merged.baselined, memory, processed, lastAssign, lastConnect, lastFailure, waitUntil, trail, status, ...(lastTrail ? { lastTrail } : {}), ...(since ? { since } : {}) });
     await showFresh(cfg, merged.fresh.map((f) => merged.list.find((x) => x.id === f.id) || f));
   } catch (e) {
     if (e instanceof SignInNeeded) {
@@ -297,7 +304,7 @@ async function setAlarm() {
   const minutes = Math.max(1, Number((await settings()).config.interval) || 1), old = await chrome.alarms.get('poll');
   if (!old || old.periodInMinutes !== minutes) await chrome.alarms.create('poll', { periodInMinutes: minutes, delayInMinutes: 0.5 });
 }
-chrome.runtime.onInstalled.addListener(async (d) => { addMenu(); await setAlarm(); await badge(); if (d.reason === 'install') chrome.runtime.openOptionsPage(); });
+chrome.runtime.onInstalled.addListener(async (d) => { chrome.storage.local.remove(['changes', 'lastChange']); addMenu(); await setAlarm(); await badge(); if (d.reason === 'install') chrome.runtime.openOptionsPage(); });
 chrome.runtime.onStartup.addListener(async () => { await setAlarm(); await badge(); });
 chrome.alarms.onAlarm.addListener((a) => { if (a.name === 'poll') poll(); });
 
@@ -390,7 +397,7 @@ const COMMANDS = {
   // Device names and owners stay: Graph no longer returns them after a wipe
   async reset() {
     while (running) await new Promise((r) => setTimeout(r, 200));   // a running check would write its result afterwards
-    await local.remove(['findings', 'processed', 'since', 'status', 'lastAssign', 'lastConnect', 'lastFailure', 'waitUntil', 'baselined', 'changes', 'lastChange']);
+    await local.remove(['findings', 'processed', 'since', 'status', 'lastAssign', 'lastConnect', 'lastFailure', 'waitUntil', 'baselined', 'trail', 'lastTrail']);
     await badge();
   }
 };

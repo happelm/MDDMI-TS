@@ -1,14 +1,19 @@
 Browser extension built with the Intune monitor builder. It only reads.
 
 What it shows
-Tabs for apps, policies, devices, security and service. "New in the last 24 hours" is what the number on the icon counts,
+Tabs for apps, policies, devices, security, service and changes. "New in the last 24 hours" is what the number on the icon counts,
 "Open for longer" is everything that still exists. A finding with a number of devices comes back when it grows,
 even if you dismissed it. Click the device names to see all of them with the reason.
 Next to a failed app, policy or script you see who changed it in the 7 days before (Intune audit log). This is only the
 order in time and no proof of the cause. It needs DeviceManagementApps.Read.All, which the app check already uses.
+The tab Changes shows patterns that one line of the Intune audit log does not show: one account deletes many things in a
+short time, something new goes to All devices without a group first, something was assigned only for a short time, something
+new is not assigned after a day, two accounts change the same object, someone repeats the same device action.
+A pattern is a hint to look at, not a mistake. It leaves the list after 7 days.
 Right-click a finding or a device (or select the three dots): open, copy, search the error code, copy a PowerShell script
 that syncs the devices. The extension never runs it. Read it and run it in your own session.
-In the admin center: select a device or app name, right-click, "Show findings for ...".
+In the admin center: select a device or app name, right-click, "Show findings for ...". The panel
+also offers the actions for this device, even if it has no finding.
 Links open in the tab with the Intune admin center. Ctrl+click opens a new tab. Reload the admin center once after you
 installed or updated the extension.
 
@@ -44,6 +49,7 @@ Limits
 - Intune reports can be hours behind the device. Most of them are Graph beta and can change.
 - LAPS and BitLocker checks need an Entra role of your account, for example Global Reader. They read dates and IDs, no passwords or keys.
 - Conflicts: Intune does not name the second policy. The extension lists other policies that conflict on the same devices.
+- Patterns: scripts have no target and no name in the audit log, so an assignment of a script to All devices is not seen.
 - For alerts while no browser runs, use Azure Monitor or another service.
 
 Remove

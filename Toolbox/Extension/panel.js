@@ -1,4 +1,4 @@
-import { TABS, tabOf, changeText, asText, syncScript, errorCode, deviceId } from './engine.js';
+import { TABS, tabOf, changeText, asText, syncScript, errorCode, deviceId, deviceLink, shortUser } from './engine.js';
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text) n.textContent = text; return n; };
 const send = async (cmd, arg) => {
@@ -155,7 +155,7 @@ function drawTabs(open) {
 }
 
 async function draw() {
-  const [{ data: s = {} }, { findings = [], status = {} }, { token }] = await Promise.all([send('info'), chrome.storage.local.get(['findings', 'status']), chrome.storage.session.get('token')]);
+  const [{ data: s = {} }, { findings = [], status = {}, memory = {} }, { token }] = await Promise.all([send('info'), chrome.storage.local.get(['findings', 'status', 'memory']), chrome.storage.session.get('token')]);
   const ready = !!(s.tenantId && s.clientId), signedOut = ready && !s.demo && (!token || !!status.signIn);
   $('name').textContent = document.title = chrome.runtime.getManifest().short_name || chrome.runtime.getManifest().name;
   $('status').className = s.demo ? 'demo' : status.error || status.signIn ? 'error' : ready && !s.paused && status.lastOk ? 'ok' : '';
@@ -182,7 +182,16 @@ async function draw() {
   drawTabs(open);
   $('tabs').hidden = !ready && !s.demo;
   const hits = visible.filter((f) => (!person || f.who === person) && (!tab || tabOf(f) === tab) && words.every((w) => `${f.title} ${f.text} ${(f.devices || []).map((d) => `${d.name} ${d.user} ${d.detail}`).join(' ')}`.toLowerCase().includes(w)));
-  $('filter').hidden = !visible.length;
+  $('filter').hidden = !visible.length && !words.length;
+  // The filter is exactly the name of a device, for example after a right-click in the admin center: its actions, also without a finding
+  const name = $('filter').value.trim().toLowerCase(), same = name ? Object.entries(memory.devices || {}).filter(([, d]) => (d.name || '').toLowerCase() === name).slice(0, 3) : [];
+  $('found').hidden = !same.length;
+  $('found').replaceChildren(...same.map(([id, d]) => {
+    const box = el('div'), title = el('b', '', d.name), item = { name: d.name, user: d.upn ? shortUser(d.upn) : '', link: deviceLink(id) };
+    if (item.user) title.append(el('span', '', ' ' + item.user));
+    box.append(title, ...deviceActions(item).filter(([label]) => !/^(Show all|Copy device)/.test(label)).map(([label, run]) => { const b = el('button', '', label); b.addEventListener('click', run); return b; }));
+    return box;
+  }));
   shown = { done: hits.filter((f) => f.state !== 'open') };
   const listed = hits.filter((f) => f.state === 'open' && f.level !== 'quiet').sort((a, b) => RANK[a.level] - RANK[b.level] || b.time.localeCompare(a.time));
   shown.fresh = listed.filter((f) => Date.now() - Date.parse(f.time) < DAY);

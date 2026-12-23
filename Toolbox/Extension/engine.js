@@ -76,16 +76,26 @@ export const CHECKS = {
   laps: { group: 'Security', tab: 'security', label: 'LAPS password is overdue', scopes: [DEVICES, 'DeviceLocalCredential.ReadBasic.All'] },
   bitlocker: { group: 'Security', tab: 'security', label: 'BitLocker recovery key is missing in Entra ID', scopes: [DEVICES, 'BitlockerKey.ReadBasic.All'] }
 };
-export const TABS = { apps: 'Apps', policies: 'Policies', devices: 'Devices', security: 'Security', service: 'Service' };
+// Conclusions from several audit log entries: things that a single line does not show
+export const PATTERNS = {
+  burst: { label: 'One account wipes or deletes many things in a short time' },
+  fleet: { label: 'Something new goes to All devices or All users without a group first' },
+  short: { label: 'Something was assigned and removed again within a day' },
+  unassigned: { label: 'Something new is still not assigned after a day' },
+  overwrite: { label: 'Two accounts change the same object within a day' },
+  repeat: { label: 'One account repeats the same action on one device' }
+};
+export const TABS = { apps: 'Apps', policies: 'Policies', devices: 'Devices', security: 'Security', service: 'Service', changes: 'Changes' };
 export function tabOf(f) {
   if (f.source === 'failure') return CHECKS[f.id.split(':')[1]]?.tab || 'devices';
   if (f.source === 'connector' || f.source === 'request') return 'service';
   if (f.source === 'assignment') return 'policies';
+  if (f.source === 'pattern') return 'changes';
   if (f.source === 'audit') return { devices: 'devices', scripts: 'devices', policies: 'policies', apps: 'apps' }[f.area] || 'service';
   return 'devices';
 }
 // Every rule type except audit describes a state: a finding is resolved when the problem is gone.
-export const STATES = ['group', 'assignment', 'device', 'connector', 'request', 'failure'];
+export const STATES = ['group', 'assignment', 'device', 'connector', 'request', 'failure', 'pattern'];
 export const PLATFORMS = ['Windows', 'iOS', 'Android', 'macOS', 'Linux'];
 
 /* ---------- names and numbers ---------- */
@@ -113,7 +123,7 @@ export function groupPattern(text) {
 export const shortUser = (upn) => (upn || '').split('@')[0].replace(/^[0-9a-f]{32}(?=.)/i, '') || 'unknown user';
 const real = (v) => (v && v !== '<null>' ? v : '');
 const groupLink = (id) => 'https://entra.microsoft.com/#view/Microsoft_AAD_IAM/GroupDetailsMenuBlade/~/Members/groupId/' + encodeURIComponent(id);
-const deviceLink = (id) => 'https://intune.microsoft.com/#view/Microsoft_Intune_Devices/DeviceSettingsMenuBlade/~/overview/mdmDeviceId/' + encodeURIComponent(id);
+export const deviceLink = (id) => 'https://intune.microsoft.com/#view/Microsoft_Intune_Devices/DeviceSettingsMenuBlade/~/overview/mdmDeviceId/' + encodeURIComponent(id);
 const appLink = (id) => 'https://intune.microsoft.com/#view/Microsoft_Intune_Apps/SettingsMenu/~/0/appId/' + encodeURIComponent(id);
 const active = (config, type) => config.rules.filter((r) => r.on && r.type === type);
 const note = (rule) => (rule.note ? ' ' + rule.note.trim() : '');
@@ -358,6 +368,8 @@ function commonReason(devices) {
 }
 const newest = (devices) => devices.reduce((t, d) => (d.time > t ? d.time : t), '');
 const REMOTE = { factoryReset: 'Wipe', removeCompanyData: 'Retire', delete: 'Delete', automaticRedeployment: 'Autopilot Reset', cleanWindowsDevice: 'Fresh Start', initiateOnDemandProactiveRemediation: 'Run remediation', rebootNow: 'Restart', syncDevice: 'Sync', locateDevice: 'Locate device', rotateLocalAdminPassword: 'Rotate local admin password', rotateBitLockerKeys: 'BitLocker key rotation', resetPasscode: 'Reset passcode', remoteLock: 'Remote lock' };
+// Device actions that people repeat when something does not arrive
+const REPEATED = { syncdevice: 'Sync', initiateondemandproactiveremediation: 'Run remediation', rebootnow: 'Restart', rotatelocaladminpassword: 'Rotate local admin password', rotatebitlockerkeys: 'BitLocker key rotation' };
 const words = (s) => cap(s.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase());
 const device = (d, more) => ({ id: d.id, name: d.deviceName || d.id, user: d.userPrincipalName || '', time: '', ...more });
 
@@ -463,14 +475,27 @@ export function checkFailures(data, devices, config, now) {
 /* ---------- changes before a failure ---------- */
 export const CHANGE_DAYS = 7;
 const CHANGED = ['apps', 'policies', 'conflicts', 'compliance', 'scripts', 'remediations'];   // checks whose key is the ID of the app, policy or script
-// Audit log entries -> [{id, object, time, who, what}]. The first resource is the object, also for an assignment.
+export const KEEP_DAYS = CHANGE_DAYS + 2;   // a pattern that starts 7 days ago can need an entry from the day before
+const KINDS = { Apps: 'app', Policies: 'policy', Scripts: 'script' };
+// "Target.Type" and more are in the second resource of an assignment entry; a deleted assignment has them as old values
+function targetOf(e) {
+  const p = Object.fromEntries((e.resources || []).slice(1).flatMap((r) => r.modifiedProperties || []).map((m) => [m.displayName, real(m.newValue) || real(m.oldValue)]));
+  const type = p['Target.Type'] || '', all = /^AllDevices/i.test(type) ? 'All devices' : /^AllLicensedUsers/i.test(type) ? 'All users' : '';
+  // Not wide: an offer in the Company Portal, an uninstall, or an assignment with a filter
+  return { target: all || (/^Exclusion/i.test(type) ? 'without ' : '') + (p['Target.GroupId'] || ''), wide: !!all && !p['Target.DeviceAndAppManagementAssignmentFilterId'] && (!p.Intent || /^required$/i.test(p.Intent)) };
+}
+/* Audit log entries -> [{id, object, time, who, upn, what, kind, name}]. The first resource is the object, also for an assignment.
+   what = created | changed | assigned | unassigned | deleted, or action for a device action. */
 export function changeRows(events) {
   const out = [];
   for (const e of events) {
-    const res = (e.resources || [])[0], type = e.activityType || '', key = Object.keys(ACTIONS).find((k) => isAction(k, type));
-    const what = !key ? '' : key === 'assignment' ? 'assigned' : /^create/.test(key) ? 'created' : /^change/.test(key) ? 'changed' : '';
-    if (!what || !res || !res.resourceId || (e.activityResult && !/^success$/i.test(e.activityResult))) continue;
-    out.push({ id: e.id, object: res.resourceId, time: e.activityDateTime, who: shortUser((e.actor && (e.actor.userPrincipalName || e.actor.applicationDisplayName)) || ''), what });
+    const res = (e.resources || [])[0], type = e.activityType || '', key = Object.keys(ACTIONS).find((k) => isAction(k, type)), action = (/^(\w+) ManagedDevice$/i.exec(type) || [])[1];
+    const what = action ? 'action' : !key ? '' : key === 'assignment' ? (/^delete/i.test(type) ? 'unassigned' : 'assigned') : (/^(create|change|delete)/.exec(key) || [''])[0].replace(/e?$/, 'ed');
+    if (!what || what === 'ed' || !res || !res.resourceId || (e.activityResult && !/^success$/i.test(e.activityResult))) continue;
+    const upn = (e.actor && (e.actor.userPrincipalName || e.actor.applicationDisplayName)) || '';
+    out.push({ id: e.id, object: res.resourceId, time: e.activityDateTime, who: shortUser(upn), upn, what,
+      kind: action || key === 'deleteAutopilot' ? 'device' : key === 'assignment' ? (/MobileApp/i.test(type) ? 'app' : /Script/i.test(type) ? 'script' : 'policy') : KINDS[ACTIONS[key].group],
+      name: action ? '' : objectName(res, {}), ...(action ? { action } : {}), ...(/assigned$/.test(what) ? targetOf(e) : {}) });
   }
   return out;
 }
@@ -482,7 +507,7 @@ export function addChanges(findings, changes) {
     if (f.source !== 'failure' || f.state !== 'open' || !CHANGED.includes(check)) continue;
     const names = new Map([[key.join(':'), ''], ...(f.related || []).map((r) => [r.id, r.name])]);
     const all = new Map((f.changes || []).map((c) => [c.id, c]));
-    for (const c of changes) if (names.has(c.object)) all.set(c.id, { id: c.id, time: c.time, who: c.who, what: c.what, name: names.get(c.object) });
+    for (const c of changes) if (names.has(c.object) && ['created', 'changed', 'assigned'].includes(c.what)) all.set(c.id, { id: c.id, time: c.time, who: c.who, what: c.what, name: names.get(c.object) });
     const at = Date.parse(f.time), seen = new Set();
     // Saving a policy several times in a row is one line
     const rows = [...all.values()].filter((c) => Date.parse(c.time) > at - CHANGE_DAYS * DAY).sort((a, b) => Date.parse(b.time) - Date.parse(a.time))
@@ -494,6 +519,109 @@ export function changeText(c, time) {
   const h = Math.round(Math.abs(Date.parse(time) - Date.parse(c.time)) / 36e5), far = h < 1 ? 'less than 1 hour' : h === 1 ? '1 hour' : h < 48 ? `${h} hours` : days(Math.round(h / 24));
   const object = c.name ? `"${c.name}"` : 'it';
   return `${c.who} ${c.what === 'assigned' ? `changed the assignment${c.name ? ' of ' + object : ''}` : `${c.what} ${object}`}, ${far} ${Date.parse(c.time) > Date.parse(time) ? 'after' : 'before'} this finding`;
+}
+
+/* ---------- patterns in the audit log ---------- */
+const MIN = 6e4, HOUR = 36e5;
+const span = (ms) => (ms < 1.5 * MIN ? '1 minute' : ms < 1.5 * HOUR ? `${Math.round(ms / MIN)} minutes` : ms < 2 * DAY ? `${Math.round(ms / HOUR)} hours` : days(Math.round(ms / DAY)));
+const PAST = { wipe: 'wiped', retire: 'retired', delete: 'deleted', cleanwindowsdevice: 'reset' };
+const MANY = { policy: 'policies', app: 'apps', script: 'scripts', device: 'Autopilot devices' };
+const at = (r) => Date.parse(r.time);
+// Entries of one account without a break of more than 30 minutes
+function sittings(rows) {
+  const out = [], last = new Map();
+  for (const r of rows) { const s = last.get(r.upn); if (s && at(r) - at(s[s.length - 1]) <= 30 * MIN) s.push(r); else { const n = [r]; last.set(r.upn, n); out.push(n); } }
+  return out;
+}
+/* rows = changeRows of the last days. memory = { names, devices } fills in what the log leaves out.
+   until: a pattern is about something that happened, so it leaves the list after 7 days and is not called fixed. */
+export function checkPatterns(rows, memory, config, now) {
+  const rules = active(config, 'pattern'), out = [];
+  if (!rules.length) return out;
+  const ignored = wildcard(config.ignoreActors), all = rows.filter((r) => !ignored(r.upn)).sort((a, b) => at(a) - at(b)), names = { ...memory.names }, objects = new Map();
+  for (const r of all) { if (r.name) names[r.object] = r.name; if (r.what !== 'action') objects.set(r.object, [...(objects.get(r.object) || []), r]); }
+  const recent = (r) => now - at(r) < CHANGE_DAYS * DAY, until = (r) => new Date(at(r) + CHANGE_DAYS * DAY).toISOString();
+  // The audit log has no names of scripts. They are known after the check of scripts and remediations.
+  const label = (r) => (names[r.object] ? `"${names[r.object]}"` : { app: 'An app', script: 'A script', policy: 'A policy', device: 'An Autopilot device' }[r.kind] + ' without a name');
+  const few = (list) => { const l = unique(list), named = [...new Set(l.filter((r) => names[r.object]).map(label))].slice(0, 5), rest = l.filter((r) => !named.includes(label(r))).length; return named.length ? named.join(', ') + (rest ? ` and ${rest} more` : '') : `${rest} without a name in the audit log`; };
+  const kinds = (list) => { const k = [...new Set(list.map((r) => MANY[r.kind]))]; return k.length > 1 ? k.slice(0, -1).join(', ') + ' and ' + k[k.length - 1] : k[0]; };
+  const unique = (list) => [...new Map(list.map((r) => [r.object, r])).values()];
+  const dev = (r) => { const d = memory.devices[r.object] || {}; return { name: d.name || 'Unknown device, ID ' + r.object, user: d.upn ? shortUser(d.upn) : '', detail: '', link: r.gone ? '' : deviceLink(r.object) }; };
+  const FIND = {
+    burst: (r, add) => {
+      const destroys = (x) => (x.what === 'action' ? Object.hasOwn(PAST, x.action.toLowerCase()) : x.what === 'deleted');
+      for (const onDevices of [true, false]) for (const s of sittings(all.filter((x) => destroys(x) && (x.what === 'action') === onDevices))) {
+        const hit = unique(s), first = s[0], last = s[s.length - 1], verbs = onDevices ? [...new Set(s.map((x) => PAST[x.action.toLowerCase()]))].join(' or ') : 'deleted';
+        if (hit.length < r.min || !recent(first)) continue;
+        add(first.id, first, { time: last.time, count: hit.length, title: `${first.who} ${verbs} ${hit.length} ${onDevices ? 'devices' : kinds(hit)} within ${span(at(last) - at(first))}`,
+          text: onDevices ? 'Check that this was planned.' : `${few(hit)}.`, ...(onDevices ? { devices: hit.map((x) => dev({ ...x, gone: true })).slice(0, 50) } : {}) });
+      }
+    },
+    fleet: (r, add) => {
+      for (const l of objects.values()) {
+        const made = l.find((x) => x.what === 'created'), i = l.findIndex((x) => x.wide), wide = l[i];
+        if (!made || !wide || !recent(wide) || at(wide) - at(made) > DAY || l.slice(0, i).some((x) => x.what === 'assigned' && x.target && !/^(All|without) /.test(x.target))) continue;
+        add(wide.object, wide, { title: `${label(wide)} went to ${wide.target} ${span(at(wide) - at(made))} after it was created`, text: `${wide.who} assigned it without a group first, so a mistake in it reaches everyone at once.` });
+      }
+    },
+    short: (r, add) => {
+      const gone = [];
+      for (const l of objects.values()) {
+        const targets = new Map();
+        for (const [i, x] of l.entries()) {
+          if (x.what === 'assigned' && !/^without /.test(x.target)) targets.set(x.target || '?', targets.get(x.target || '?') || x);
+          if (x.what !== 'deleted' && x.what !== 'unassigned') continue;
+          const start = [...targets.values()][0];
+          if (x.what === 'deleted') targets.clear(); else targets.delete(x.target);
+          // Another group instead of the old one is not a removal
+          const again = l.slice(i + 1).some((y) => y.what === 'assigned' && at(y) - at(x) < 5 * MIN), time = start && at(x) - at(start);
+          if (start && !targets.size && !again && time >= MIN && time <= DAY) gone.push({ ...x, held: time });
+        }
+      }
+      for (const s of sittings(gone.sort((a, b) => at(a) - at(b)))) {
+        const hit = unique(s), x = s[0];
+        if (!recent(x)) continue;
+        const held = hit.map((y) => y.held), kind = new Set(hit.map((y) => y.kind)).size > 1 ? 'mixed' : x.kind;
+        const how = `Devices that synced in between can have ${hit.length > 1 ? 'them' : 'it'}. ${{ app: 'An installed app stays on the device', policy: 'Some settings can stay on the device', script: 'What a script changed stays on the device' }[kind] || 'Installed apps and some settings can stay on the device'}.`;
+        add(x.id, x, { time: s[s.length - 1].time, count: hit.length, title: hit.length > 1 ? `${x.who} removed ${hit.length} ${kinds(hit)} within a day after the assignment` : `${label(x)} was assigned for ${span(x.held)}, then ${x.what === 'deleted' ? 'deleted' : 'the assignment was removed'}`,
+          text: hit.length > 1 ? `${few(hit)}. Assigned for ${span(Math.min(...held))} to ${span(Math.max(...held))}. ${how}` : how });
+      }
+    },
+    unassigned: (r, add) => {
+      const by = new Map();
+      for (const l of objects.values()) {
+        const made = l.find((x) => x.what === 'created');
+        if (made && recent(made) && now - at(made) > DAY && !l.some((x) => ['assigned', 'deleted'].includes(x.what))) by.set(made.upn, [...(by.get(made.upn) || []), made]);
+      }
+      for (const [upn, l] of by) {
+        const last = l[l.length - 1];
+        add(upn.toLowerCase(), last, { time: new Date(at(last) + DAY).toISOString(), count: l.length, title: l.length > 1 ? `${last.who} created ${l.length} ${kinds(l)} that are not assigned` : `${label(last)} was created but never assigned`,
+          text: (l.length > 1 ? `${few(l)}. ` : `Created by ${last.who}. `) + 'Without an assignment nothing reaches a device.' });
+      }
+    },
+    overwrite: (r, add) => {
+      for (const l of objects.values()) {
+        const edits = l.filter((x) => x.what === 'created' || x.what === 'changed');
+        for (let i = edits.length - 1; i > 0; i--) {
+          const [a, b] = [edits[i - 1], edits[i]];
+          if (a.upn === b.upn || at(b) - at(a) > DAY || !recent(b)) continue;
+          add(b.object, b, { title: `${b.who} changed ${label(b)} ${span(at(b) - at(a))} after ${a.who}`, text: `${a.who} had just ${a.what} it. Check that nothing was overwritten.` });
+          break;
+        }
+      }
+    },
+    repeat: (r, add) => {
+      const by = new Map();
+      for (const x of all) if (x.what === 'action' && REPEATED[x.action.toLowerCase()]) { const k = x.object + x.action.toLowerCase(); by.set(k, [...(by.get(k) || []), x]); }
+      for (const l of by.values()) for (const s of sittings(l)) {
+        const d = dev(s[0]);
+        if (s.length < r.min || !recent(s[0])) continue;
+        add(s[0].id, s[0], { time: s[s.length - 1].time, title: `${s[0].who} started "${REPEATED[s[0].action.toLowerCase()]}" ${s.length} times on ${d.name}`, text: `Within ${span(at(s[s.length - 1]) - at(s[0]))}. Someone waits for something that does not arrive on this device.`, count: 1, devices: [d] });
+      }
+    }
+  };
+  for (const r of rules) for (const c of r.checks) FIND[c]({ ...r, min: Number(r.min) || 5 }, (key, row, f) => out.push({ id: `pattern:${c}:${key}`, source: 'pattern', rule: r.id, level: r.level, time: row.time, link: '', who: row.who, area: row.kind === 'device' ? 'devices' : MANY[row.kind], until: until(row), ...f, text: f.text + note(r) }));
+  return collect(out);
 }
 
 /* ---------- right-click actions: text for the clipboard ---------- */
@@ -540,12 +668,13 @@ export function mergeFindings(old, found, checked, config, baselined, now) {
       byId.set(f.id, item);
       if (!known && f.level !== 'quiet') fresh.push(item);
     } else {
-      const item = { ...prev, title: f.title, level: f.level, rule: f.rule, text: prev.by ? f.text + ' ' + prev.by : f.text, ...(f.stage ? { stage: f.stage } : {}), ...(f.count ? { count: f.count, devices: f.devices, link: f.link, related: f.related } : {}) };
+      const item = { ...prev, title: f.title, level: f.level, rule: f.rule, text: prev.by ? f.text + ' ' + prev.by : f.text, ...(f.stage ? { stage: f.stage } : {}), ...(f.until ? { until: f.until } : {}), ...(f.count ? { count: f.count, devices: f.devices, link: f.link, related: f.related } : {}) };
       if (f.count && prev.state !== 'known' && f.count >= prev.reported + Math.max(1, Math.ceil(prev.reported / 10))) { Object.assign(item, { state: 'open', time: now, was: prev.reported, reported: f.count }); if (f.level !== 'quiet') fresh.push(item); }
       if (f.stage > (prev.stage || 0)) { item.state = 'open'; item.time = now; if (f.level !== 'quiet') fresh.push(item); }
       byId.set(f.id, item);
     }
   }
+  for (const f of [...byId.values()]) if (f.until && f.until < now && !seen.has(f.id)) byId.delete(f.id);   // old news, not fixed
   for (const f of byId.values()) if (STATES.includes(f.source) && (checked.includes(f.source) || checked.includes(f.id.split(':', 2).join(':'))) && !seen.has(f.id) && f.state !== 'resolved') { f.state = 'resolved'; f.resolvedAt = now; }
   const all = [...byId.values()].sort((a, b) => (b.time || '').localeCompare(a.time || ''));
   // Audit entries and resolved findings are history: keep 300. Findings that still exist must stay, or they would be reported again.
@@ -566,6 +695,7 @@ export function scopesFor(config) {
     if (r.type === 'assignment') { s.add('GroupMember.Read.All'); if (r.objects.includes('app')) s.add('DeviceManagementApps.Read.All'); if (r.objects.some((o) => o !== 'app')) s.add('DeviceManagementConfiguration.Read.All'); }
     if (r.type === 'connector') r.connectors.forEach((c) => s.add(CONNECTORS[c].scope));
     if (r.type === 'request') r.requests.forEach((q) => s.add(REQUESTS[q].scope));
+    if (r.type === 'pattern') { s.add('DeviceManagementApps.Read.All'); if (r.checks.some((c) => c === 'burst' || c === 'repeat')) s.add('DeviceManagementManagedDevices.Read.All'); }
     if (r.type === 'failure') r.checks.forEach((c) => CHECKS[c].scopes.forEach((x) => s.add(x)));
   }
   return [...s].sort();
@@ -617,6 +747,9 @@ export function problems(config) {
       if (!Array.isArray(r.checks) || !r.checks.length || r.checks.some((c) => !Object.hasOwn(CHECKS, c))) bad('select at least one check.');
       if (!(Number(r.days) > 0)) bad('enter a number of days greater than 0.');
       if (!(Number(r.highFrom) >= 0)) bad('enter the number of devices, 0 turns this off.');
+    } else if (r.type === 'pattern') {
+      if (!Array.isArray(r.checks) || !r.checks.length || r.checks.some((c) => !Object.hasOwn(PATTERNS, c))) bad('select at least one pattern.');
+      if (!(Number(r.min) >= 2)) bad('enter a number from 2.');
     } else bad('unknown rule type.');
   });
   return out;
@@ -632,6 +765,7 @@ export function describe(r) {
   if (r.type === 'assignment') return `${cap(or(r.objects.map((o) => OBJECTS[o])) || '…')}${{ any: '', numbered: ' of numbered users', named: ' named ' + (r.ownerValue || '…') }[r.owner]} assigned to ${or(r.targets.map((t) => (t === 'group' ? 'a group named ' + (r.targetValue || '…') : TARGETS[t]))) || '…'}.`;
   if (r.type === 'connector') return `${or(r.connectors.map((c) => CONNECTORS[c].label)) || '…'}: expires within ${r.expireDays || '…'} days${Number(r.syncDays) > 0 ? `, no contact for ${r.syncDays} days` : ''} or has a problem.`;
   if (r.type === 'request') return `${or(r.requests.map((q) => REQUESTS[q].label)) || '…'}.`;
+  if (r.type === 'pattern') return `${or(r.checks.map((c) => PATTERNS[c].label)) || '…'}${r.checks.some((c) => c === 'burst' || c === 'repeat') ? ` (from ${r.min || '…'})` : ''}.`;
   if (r.type === 'failure') return `${or(r.checks.map((c) => CHECKS[c].label)) || '…'}${r.checks.some((c) => c === 'stale' || c === 'autopilot') ? ` (${r.days || '…'} days)` : ''}${Number(r.highFrom) > 0 && r.level !== 'high' ? `, important from ${on(Number(r.highFrom))}` : ''}.`;
   return `${r.platforms.length ? 'A device with ' + or(r.platforms) : 'A device'}${r.names && r.names !== '*' ? ' named ' + r.names : ''} ${CONDITIONS[r.condition].label.replace('…', r.value || '…')}.`;
 }

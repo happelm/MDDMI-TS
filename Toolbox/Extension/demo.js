@@ -6,6 +6,7 @@ const target = (type, groupId) => ({ target: { '@odata.type': `#microsoft.graph.
 const devices = () => Array.from({ length: 6 }, (_, i) => ({ id: 'dev' + (i + 1), deviceName: `PC-STUDENT${i + 1}`, azureADDeviceId: 'entra' + (i + 1), userPrincipalName: user(i + 1), operatingSystem: 'Windows',
   complianceState: i === 3 ? 'noncompliant' : 'compliant', isEncrypted: i !== 3, freeStorageSpaceInBytes: 6e10, lastSyncDateTime: ago(1), enrolledDateTime: ago(400) }));
 const event = (id, hours, who, activityType, displayName, resourceId) => ({ id: 'demo-' + id, activityDateTime: ago(hours), activityType, activityResult: 'Success', actor: { userPrincipalName: who }, resources: [{ displayName, resourceId }] });
+const assigned = (id, hours, who, displayName, resourceId, type, kind = 'DeviceManagementConfigurationPolicy') => { const e = event(id, hours, who, `Create ${kind}Assignment`, displayName, resourceId); e.resources.push({ modifiedProperties: [{ displayName: 'Target.Type', newValue: type + 'AssignmentTarget' }, { displayName: 'Target.GroupId', newValue: type === 'Group' ? 'g1' : '<null>' }] }); return e; };
 const member = (n) => ({ '@odata.type': '#microsoft.graph.device', id: 'member' + n, deviceId: 'entra' + n, displayName: `PC-STUDENT${n}` });
 
 // Report answer of Intune: column names and rows
@@ -36,6 +37,12 @@ const ANSWERS = {
   'deviceManagement/auditEvents': () => [
     event(6, 8, 'alex@contoso.com', 'Patch MobileApp', 'Citrix Workspace', 'app-citrix'),
     event(7, 5, 'sam@contoso.com', 'Create DeviceManagementConfigurationPolicyAssignment', 'Win Edge Homepage', 'pol-home'),
+    // Patterns over several entries
+    ...[0, 1, 2, 3, 4, 5].map((n) => event('sync' + n, 3 + n / 20, 'sam@contoso.com', 'syncDevice ManagedDevice', 'syncDevice', 'dev4')),
+    event(10, 6.2, 'alex@contoso.com', 'Create DeviceManagementConfigurationPolicy', 'Win Power Settings', 'pol-power'), assigned(11, 6.1, 'alex@contoso.com', 'Win Power Settings', 'pol-power', 'AllDevices'),
+    event(12, 30, 'sam@contoso.com', 'Create DeviceConfiguration', 'Broad Ring', 'ring-broad'),
+    event(13, 11, 'alex@contoso.com', 'Create DeviceManagementConfigurationPolicy', 'Win USB Block', 'pol-usb'), assigned(14, 10.9, 'alex@contoso.com', 'Win USB Block', 'pol-usb', 'Group'), event(15, 10.2, 'alex@contoso.com', 'Delete DeviceManagementConfigurationPolicy', 'Win USB Block', 'pol-usb'),
+    event(16, 4, 'alex@contoso.com', 'Patch DeviceManagementConfigurationPolicy', 'Win Firewall', 'pol-fw'), event(17, 3.6, 'sam@contoso.com', 'Patch DeviceManagementConfigurationPolicy', 'Win Firewall', 'pol-fw'),
     event(1, 0.2, user(2), 'wipe ManagedDevice', 'wipe', 'dev5'),
     event(2, 0.4, user(3), 'wipe ManagedDevice', 'wipe', 'dev3'),
     event(3, 0.7, user(1), 'Delete DeviceManagementConfigurationPolicy', 'student6-Edge', 'pol6'),
