@@ -74,7 +74,7 @@ Sources: Learn – [Use the troubleshooting pane](https://learn.microsoft.com/in
 ### Three ways to collect
 
 - **User:** Settings export (above).
-- **Admin:** Devices → device → **Collect diagnostics**. Arrives about 15 minutes after a sync, kept 28 days, up to 10 per device, corporate-owned Windows 10 1909 or later / Windows 11. Role Help Desk Operator or Remote tasks → Collect diagnostics. Device offline for 24 hours → the collection fails. Download under Monitor → Device diagnostics.
+- **Admin:** Devices → device → **Collect diagnostics**. Arrives about 15 minutes after a sync, kept 28 days, up to 10 per device, corporate-owned Windows 10 1909 or later / Windows 11. Role Help Desk Operator or Remote tasks → Collect diagnostics. Device offline for 24 hours → the collection fails. The upload needs its own URLs per tenant region (`*lmsas.blob.core.windows.net`, exact list on Learn; region under Tenant administration → Tenant status) – check the firewall if no package ever arrives. Download under Monitor → Device diagnostics.
 - **Command line:** `mdmdiagnosticstool.exe -area "DeviceEnrollment;DeviceProvisioning;Autopilot" -zip "C:\Users\Public\Documents\MDMDiagReport.zip"` – contains `MDMDiagHtmlReport.html`, `MDMDiagReport.xml`, a registry dump and the MDM Admin event log. Available areas: `HKLM\SOFTWARE\Microsoft\MdmDiagnostics\Area`.
 - **App protection (iOS/iPadOS, Android):** Troubleshooting + support → user → Summary → tile **App protection** (not App protection policy) → Checked-in → Collect diagnostics. No MDM enrollment needed; Device diagnostics must be enabled in Tenant administration.
 
@@ -96,6 +96,7 @@ Sources: Learn – [Diagnose MDM failures in Windows](https://learn.microsoft.co
 
 - Event 75 = auto-enrollment succeeded, 76 = failed (documented for Group Policy auto-enrollment).
 - Errors you will see: `0x80180014` platform restriction blocks Windows; `0x8018002b` non-routable UPN suffix or MDM user scope None; `0x8018000a` already enrolled by another user; `0x8007064c` previously enrolled, cloned image or stale certificate.
+- Joined but not enrolled, and no error? If the MDM user scope was changed shortly before the join, the old scope may still have applied. Windows then never sends an enrollment request, so restrictions aren't evaluated either.
 - Block personal Windows devices: MDM user scope All plus a platform restriction that blocks personally owned Windows. Entra join and Intune enrollment are linked – the rejected enrollment rolls back the join.
 - Conditional Access for join and enrollment (trainer recommendation): user action "Register or join devices" with MFA; app "Microsoft Intune Enrollment" with MFA **or** hybrid joined – an MFA-only policy breaks silent hybrid enrollment.
 - CL3 has two enrollment GUIDs – MDM and MMP-C – visible in Task Scheduler and under `Enrollments` (Lab 3.1).
@@ -113,12 +114,13 @@ Sources: Learn – [Diagnose MDM failures in Windows](https://learn.microsoft.co
 - **Trap 3:** two role assignments in the same permission category merge. **Scoped permissions** (Tenant administration → Roles → Settings, preview, one-time, cannot be undone) fixes trap 3, not trap 2.
 - Protect: real target groups, a scope tag on every policy and template, check the audit log before assigning a prepared policy.
 
-Field experience (trainer), tested in the training tenant. Sources: Learn – [Diagnose MDM enrollment](https://learn.microsoft.com/windows/client-management/mdm-diagnose-enrollment) · [Troubleshoot Windows enrollment errors](https://learn.microsoft.com/troubleshoot/mem/intune/device-enrollment/troubleshoot-windows-enrollment-errors) · [Role-based access control](https://learn.microsoft.com/intune/fundamentals/role-based-access-control/overview) · [Scope tags](https://learn.microsoft.com/intune/fundamentals/role-based-access-control/scope-tags)
+Field experience (trainer), tested in the training tenant. Sources: Learn – [Diagnose MDM enrollment](https://learn.microsoft.com/windows/client-management/mdm-diagnose-enrollment) · [Windows automatic enrollment](https://learn.microsoft.com/intune/device-enrollment/windows/enable-automatic-mdm) · [Troubleshoot Windows enrollment errors](https://learn.microsoft.com/troubleshoot/mem/intune/device-enrollment/troubleshoot-windows-enrollment-errors) · [Role-based access control](https://learn.microsoft.com/intune/fundamentals/role-based-access-control/overview) · [Scope tags](https://learn.microsoft.com/intune/fundamentals/role-based-access-control/scope-tags)
 
 ## 4. Policy processing and conflicts
 
 - **Check-in (Learn):** a new Windows device every 3 min for 15 min, then every 15 min for 2 hours, then about every 8 hours. Assigned, changed or removed policies notify online devices.
-- **Faster in 2026 (community, Rudy Ooms):** WNS fast lane, IC3 push for the IME, one sync wakes MDM and IME, hourly custom compliance, live sync status. Platform PowerShell scripts keep their timer unless a sync triggers them.
+- **Sync wakes both agents (Learn):** a sync from the admin center or the Company Portal starts an MDM check-in and an IME check-in.
+- **Faster in 2026 (community, Rudy Ooms):** WNS fast lane, IC3 push for the IME, hourly custom compliance, live sync status. Platform PowerShell scripts keep their timer unless a sync triggers them.
 - **Sync status window (community):** counters follow the processing engine, not the object type – Policies = everything Windows MDM processes (incl. MSI/LOB apps), Applications = what the IME was offered (offered ≠ installed), Scripts = remediations and custom compliance. A successful sync request proves only that it was accepted.
 - **Include and exclude:** exclude wins within the same group type. Mixing user and device groups across include and exclude is not supported. Use assignment filters instead of dynamic device groups as exclusions.
 - **Scope:** (User) settings write to HKCU, others to HKLM. A user-scope setting assigned to a device group applies to all users of the device; in both scopes, user scope wins.
@@ -129,7 +131,7 @@ Field experience (trainer), tested in the training tenant. Sources: Learn – [D
 
 Lab 4.1 traced one user and one device setting through SyncML Viewer into the registry.
 
-Sources: Learn – [Troubleshoot device profiles](https://learn.microsoft.com/troubleshoot/mem/intune/device-configuration/troubleshoot-policies-in-microsoft-intune) · [Assign device profiles](https://learn.microsoft.com/intune/device-configuration/assign-device-profile) · [Filter device properties](https://learn.microsoft.com/intune/fundamentals/filters/ref-device-properties) · [Device scope vs user scope settings](https://learn.microsoft.com/intune/device-configuration/settings-catalog/#device-scope-vs-user-scope-settings) · [DMClient CSP](https://learn.microsoft.com/windows/client-management/mdm/dmclient-csp) · community: Rudy Ooms (Patch My PC)
+Sources: Learn – [Troubleshoot device profiles](https://learn.microsoft.com/troubleshoot/mem/intune/device-configuration/troubleshoot-policies-in-microsoft-intune) · [Assign device profiles](https://learn.microsoft.com/intune/device-configuration/assign-device-profile) · [Filter device properties](https://learn.microsoft.com/intune/fundamentals/filters/ref-device-properties) · [Device scope vs user scope settings](https://learn.microsoft.com/intune/device-configuration/settings-catalog/#device-scope-vs-user-scope-settings) · [DMClient CSP](https://learn.microsoft.com/windows/client-management/mdm/dmclient-csp) · [Intune management extension (sync)](https://learn.microsoft.com/intune/device-management/tools/management-extension-windows) · community: Rudy Ooms (Patch My PC)
 
 ## 5. App deployment and the Intune Management Extension
 
