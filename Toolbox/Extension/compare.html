@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Compare the policies</title><link rel="stylesheet" href="ui.css">
+<style>
+body { padding: 20px 24px 28px; font-size: 14px; }
+header { display: flex; gap: 16px; align-items: flex-start; } header div { flex: 1; min-width: 0; } header p { margin: 4px 0 0; overflow-wrap: anywhere; }
+button { white-space: nowrap; }
+#wrap { overflow-x: auto; margin-top: 18px; } table { border-collapse: collapse; width: 100%; } th, td { text-align: left; vertical-align: top; padding: 9px 12px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; min-width: 130px; }
+thead th { font-weight: 600; background: var(--soft); } tbody th { font-weight: 400; min-width: 250px; } tbody th small { display: block; color: var(--muted); font-size: 12px; }
+.differs th { font-weight: 600; } .differs .value { background: var(--high-soft); } .same { color: var(--muted); } .unset { color: var(--muted); font-style: italic; }
+#notes p { margin: 14px 0 0; }
+</style></head>
+<body>
+<header><div><h1 id="title">Compare the policies</h1><p id="intro" class="muted" role="status">Reading the policies…</p></div><button id="script" hidden>Copy as PowerShell</button></header>
+<div id="wrap" hidden><table><thead><tr id="head"></tr></thead><tbody id="rows"></tbody></table></div>
+<div id="notes"></div>
+<script type="module" src="compare.js"></script></body></html>

@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Settings</title><link rel="stylesheet" href="ui.css">
+<style>
+main { max-width: 680px; margin: 0 auto; padding: 28px 20px; } section { margin-top: 28px; } h2 { font-size: 14px; margin: 0 0 8px; }
+label { display: block; margin: 12px 0; } select { display: block; margin-top: 4px; font: inherit; padding: 6px 8px; color: inherit; background: var(--bg); border: 1px solid var(--muted); border-radius: 4px; } input[type=text] { display: block; width: 100%; margin-top: 4px; font: inherit; padding: 6px 8px; color: inherit; background: var(--bg); border: 1px solid var(--muted); border-radius: 4px; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; } code { background: var(--soft); padding: 1px 5px; border-radius: 3px; overflow-wrap: anywhere; } #msg { min-height: 20px; margin-top: 16px; }
+#rules { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); } #rules li { padding: 8px 0; border-bottom: 1px solid var(--line); } #rules .off { opacity: .55; }
+</style></head>
+<body><main>
+<h1 id="name"></h1>
+<p class="muted">Reads Microsoft Graph with your account and compares the answer with the rules below. It never changes anything in the tenant.</p>
+<section><h2>Connection</h2>
+<p>Create the app registration once per tenant with <code>New-MonitorApp.ps1</code>. It comes from the <a href="https://happelm.github.io/MDDMI-TS/Toolbox/Builders/intune-monitor-builder.html" target="_blank" rel="noopener">builder</a>, with the permissions of your rules, and prints both IDs:</p>
+<p><code id="command"></code></p>
+<p id="looseId" class="error" hidden>This copy has no fixed ID: the browser makes it from the folder, so the redirect URI changes with every new folder. Use the ZIP from the builder instead.</p>
+<label>Tenant ID<input type="text" id="tenantId" spellcheck="false" autocomplete="off"></label>
+<label>Application (client) ID<input type="text" id="clientId" spellcheck="false" autocomplete="off"></label>
+<div class="row"><button id="save" class="primary">Save and sign in</button><button id="signout">Sign out</button></div>
+<p class="muted">Uses the account you are signed in with in this browser. For another account, sign out first.</p>
+</section>
+<section><h2>Rules</h2><ul id="rules"></ul>
+<p class="muted">Permissions these rules need: <span id="scopes"></span></p>
+<p class="muted">To change the rules, build them in the builder and load <code>monitor-rules.json</code> here. New permissions need another run of the script with <code>-Update</code>.</p>
+<div class="row"><button id="load">Load rule file</button><button id="packaged">Use the built-in rules</button><input type="file" id="file" accept=".json,application/json" hidden></div>
+</section>
+<section><h2>Display</h2><label><input type="checkbox" id="autoOpen"> Open the side panel with my first click in the Intune admin center</label>
+<p class="muted">Edge and Chrome open a side panel only after a click. Shortcut for the icon: Alt+Shift+M.</p>
+<label>Windows notifications<select id="notify"></select></label>
+<p class="muted">The side panel shows all findings in any case. The number on the icon counts what came in the last 24 hours, except "List only".</p></section>
+<section><h2>Findings</h2><p class="muted">The demo runs your rules on made-up data, without a tenant. It replaces the current findings until you end it.</p>
+<div class="row"><button id="demo"></button><button id="csv">Export as CSV</button><button id="reset">Clear findings and check again</button></div></section>
+<div id="msg" role="status"></div>
+</main><script type="module" src="options.js"></script></body></html>
