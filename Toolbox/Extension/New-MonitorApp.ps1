@@ -3,7 +3,7 @@
     Creates the app registration for the browser extension built with the Intune monitor builder. Read permissions only, no secret.
 
 .DESCRIPTION
-    Draft. Creates one single-tenant app with the redirect URI of the extension (type single-page application) and
+    Creates one single-tenant app with the redirect URI of the extension (type single-page application) and
     grants the delegated permissions for ONE user only: the account that runs this script.
     Other users get no assignment and no consent, so they can't use the app.
     The permission list below was written by the builder and matches the rules you built.
