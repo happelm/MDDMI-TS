@@ -29,13 +29,14 @@ Choose what to check and how important it is, then download. This page signs in 
 <ul class="errors" id="errors"></ul>
 
 <div id="view-rules" role="tabpanel" aria-labelledby="tab-rules">
-  <div class="start"><b>Start with</b><button type="button" data-tpl="admin">Failures</button><button type="button" data-tpl="changes">Failures and changes</button><button type="button" data-tpl="empty">Empty</button>
+  <div class="start"><b>Start with</b><span id="start"></span>
     <button type="button" id="open">Open monitor-rules.json</button><input type="file" id="file" accept=".json,application/json" hidden></div>
   <div id="host"></div>
 </div>
 
 <div id="view-settings" class="page" role="tabpanel" aria-labelledby="tab-settings">
   <div class="field"><label for="name">Name of the extension</label><input type="text" id="name" maxlength="45"></div>
+  <div class="field"><label for="banner">Message in the Intune admin center</label><select id="banner"><option value="off">Off</option><option value="card">Card at the bottom right</option><option value="bar">Bar at the top</option></select><span class="hint">Only for new findings with the level Important, while the side panel is closed.</span></div>
   <div class="field"><label for="notify">Windows notifications</label><select id="notify"><option value="off">Off</option><option value="high">Important only</option><option value="all">Important and Normal</option></select><span class="hint">The number on the icon works without them.</span></div>
   <div id="settingsHost"></div>
 </div>
@@ -75,7 +76,7 @@ Choose what to check and how important it is, then download. This page signs in 
 <script>
 (async () => {
   const $ = (id) => document.getElementById(id);
-  const TEXT_FILES = ['manifest.json', 'config.json', 'engine.js', 'auth.js', 'background.js', 'demo.js', 'open.js', 'panel.html', 'panel.js', 'compare.html', 'compare.js', 'checks.js', 'checks.css', 'options.html', 'options.js', 'ui.css', 'New-MonitorApp.ps1', 'README.txt'];
+  const TEXT_FILES = ['manifest.json', 'config.json', 'engine.js', 'auth.js', 'background.js', 'demo.js', 'open.js', 'panel.html', 'panel.js', 'compare.html', 'compare.js', 'checks.js', 'templates.js', 'checks.css', 'options.html', 'options.js', 'ui.css', 'New-MonitorApp.ps1', 'README.txt'];
   const ICONS = ['icons/16.png', 'icons/48.png', 'icons/128.png'];
   const BASE = '../Extension/';
   const read = async (name) => {
@@ -87,37 +88,14 @@ Choose what to check and how important it is, then download. This page signs in 
   const show = (view) => { for (const b of document.querySelectorAll('[data-view]')) { const on = b.dataset.view === view; b.setAttribute('aria-selected', String(on)); $('view-' + b.dataset.view).hidden = !on; } };
   document.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => show(b.dataset.view)));
   const files = {};
-  let E, M;
+  let E, M, T;
   try {
     await Promise.all([...TEXT_FILES, ...ICONS].map(async (n) => { files[n] = await read(n); }));
     const url = URL.createObjectURL(new Blob([files['engine.js']], { type: 'text/javascript' }));
     E = await import(url);
+    T = await import(URL.createObjectURL(new Blob([files['templates.js']], { type: 'text/javascript' })));
     M = await import(URL.createObjectURL(new Blob([files['checks.js']], { type: 'text/javascript' })));
   } catch (e) { $('imb').classList.add('ready'); $('errors').innerHTML = '<li></li>'; $('errors').firstChild.textContent = 'The extension files could not be loaded. ' + e.message; $('zip').disabled = $('json').disabled = $('ps1').disabled = true; show('rules'); return; }
-
-const TEMPLATES = {
-  admin: { name: 'Intune Monitor', interval: 5, lookbackHours: 4, prefixes: '', ignoreActors: '', notify: 'off', rules: [
-    { type: 'failure', checks: ['apps', 'policies', 'scripts', 'remediations'], days: 14, highFrom: 3, level: 'normal' },
-    { type: 'failure', checks: ['conflicts', 'autopilot', 'defender', 'malware'], days: 7, highFrom: 0, level: 'high' },
-    { type: 'failure', checks: ['compliance', 'actions', 'stale', 'laps', 'bitlocker'], days: 14, highFrom: 0, level: 'normal' },
-    { type: 'connector', connectors: ['apns', 'vpp', 'ade', 'play', 'mtd', 'autopilot'], names: '*', expireDays: 60, syncDays: 3, level: 'high' },
-    { type: 'request', requests: ['approval', 'elevation', 'security', 'health'], level: 'normal' },
-    { type: 'pattern', checks: ['burst', 'fleet', 'short', 'unassigned', 'overwrite', 'repeat'], min: 5, level: 'normal' }] },
-  changes: { name: 'Intune Monitor', interval: 5, lookbackHours: 4, prefixes: '', ignoreActors: '', notify: 'off', rules: [
-    { type: 'failure', checks: ['apps', 'policies', 'scripts', 'remediations'], days: 14, highFrom: 3, level: 'normal' },
-    { type: 'failure', checks: ['conflicts', 'autopilot', 'defender', 'malware'], days: 7, highFrom: 0, level: 'high' },
-    { type: 'failure', checks: ['compliance', 'actions', 'stale', 'laps', 'bitlocker'], days: 14, highFrom: 0, level: 'normal' },
-    { type: 'connector', connectors: ['apns', 'vpp', 'ade', 'play', 'mtd', 'autopilot'], names: '*', expireDays: 60, syncDays: 3, level: 'high' },
-    { type: 'request', requests: ['approval', 'elevation', 'security', 'health'], level: 'normal' },
-    { type: 'pattern', checks: ['burst', 'fleet', 'short', 'unassigned', 'overwrite', 'repeat'], min: 5, level: 'normal' },
-    { type: 'audit', actions: ['wipe', 'retire', 'deleteDevice'], actor: 'any', object: 'any', level: 'high' },
-    { type: 'audit', actions: ['deletePolicy', 'deleteApp', 'deleteScript'], actor: 'any', object: 'any', level: 'high' },
-    { type: 'audit', actions: ['roles', 'approval'], actor: 'any', object: 'any', level: 'high' },
-    { type: 'audit', actions: ['changePolicy', 'assignment'], actor: 'any', object: 'any', level: 'quiet' }] },
-  empty: { name: 'Intune Monitor', interval: 5, lookbackHours: 4, prefixes: '', ignoreActors: '', notify: 'off', rules: [] }
-};
-for (const t of Object.values(TEMPLATES)) t.rules = t.rules.map((r, i) => ({ id: 'r' + (i + 1), on: true, note: '', ...r }));
-
 
   const KEY = 'intune-monitor-builder';
   const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
@@ -127,12 +105,12 @@ for (const t of Object.values(TEMPLATES)) t.rules = t.rules.map((r, i) => ({ id:
     onChange({ config, text, problems, count, scopes }) {
       $('zip').disabled = $('json').disabled = $('ps1').disabled = problems.length > 0;
       $('tab-rules').textContent = `Checks (${count})`;
-      $('name').value = config.name; $('notify').value = config.notify;
+      $('name').value = config.name; $('notify').value = config.notify; $('banner').value = config.banner;
       $('scopes').replaceChildren(...(scopes.size ? [...scopes].map(([s, n]) => el('tr', {}, el('td', {}, el('code', {}, s)), el('td', { title: n.join('\n') }, ui.first(n)))) : [el('tr', {}, el('td', { colSpan: 2 }, 'None'))]));
       if (text !== last) { $('done').textContent = ''; last = text; }
       try { localStorage.setItem(KEY, text); } catch { /* storage is off: nothing is kept */ }
     } });
-  let start = TEMPLATES.admin;
+  let start = T.TEMPLATES.admin;
   try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && Array.isArray(s.rules)) start = { ...s, rules: s.rules.filter(ui.known) }; } catch { /* start with the template */ }
 
   // Minimal ZIP writer, no compression
@@ -178,8 +156,9 @@ for (const t of Object.values(TEMPLATES)) t.rules = t.rules.map((r, i) => ({ id:
     catch (e) { $('errors').replaceChildren(el('li', {}, f.name + ' was not loaded. ' + e.message)); }
   });
   $('name').addEventListener('input', () => { ui.config.name = $('name').value; ui.update(); });
+  $('banner').addEventListener('change', () => { ui.config.banner = $('banner').value; ui.update(); });
   $('notify').addEventListener('change', () => { ui.config.notify = $('notify').value; ui.update(); });
-  document.querySelectorAll('[data-tpl]').forEach((b) => b.addEventListener('click', () => ui.load(TEMPLATES[b.dataset.tpl], `Checks replaced with "${b.textContent}".`)));
+  ui.startWith($('start'), T);
   const bar = document.querySelector('.topbar');   // the menu of the site stays on top
   if (bar) $('imb').style.setProperty('--bar', bar.offsetHeight + 'px');
   show('rules');

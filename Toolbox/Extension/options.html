@@ -3,7 +3,7 @@
 <style>
 main { max-width: 860px; margin: 0 auto; padding: 28px 20px; } section { margin-top: 28px; } h2 { font-size: 14px; margin: 0 0 8px; }
 label { display: block; margin: 12px 0; } select { display: block; margin-top: 4px; font: inherit; padding: 6px 8px; color: inherit; background: var(--bg); border: 1px solid var(--muted); border-radius: 4px; } input[type=text] { display: block; width: 100%; margin-top: 4px; font: inherit; padding: 6px 8px; color: inherit; background: var(--bg); border: 1px solid var(--muted); border-radius: 4px; }
-.row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; } code { background: var(--soft); padding: 1px 5px; border-radius: 3px; overflow-wrap: anywhere; } #msg { min-height: 20px; margin-top: 16px; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 12px; } code { background: var(--soft); padding: 1px 5px; border-radius: 3px; overflow-wrap: anywhere; } #msg { min-height: 20px; margin-top: 16px; }
 .narrow { max-width: 680px; } .imb { font-size: 14px; } .imb label { margin: 0; } .imb select { display: inline-block; margin: 0; } .imb input[type=text] { margin: 0; } #checkSettings { margin-top: 20px; } #checkSettings > * + * { margin-top: 14px; }
 .box { background: var(--accent-soft); border-radius: 8px; padding: 12px 14px; margin: 12px 0; } .box p { margin: 0 0 8px; } .box button:not(.primary) { background: var(--bg); }
 #saveBar { position: sticky; bottom: 0; z-index: 3; display: flex; gap: 8px; align-items: center; background: var(--bg); border-top: 1px solid var(--line); padding: 12px 0; margin-top: 16px; } #saveBar span { flex: 1; }
@@ -26,13 +26,17 @@ label { display: block; margin: 12px 0; } select { display: block; margin-top: 4
 <p>Missing: <code id="missing"></code>. All other checks run. Accept it in the sign-in window (needs an admin account), or run the script and select "Try again":</p>
 <p><code id="update"></code></p>
 <div class="row"><button id="permit" class="primary">Allow with sign-in</button><button id="ps1">Download New-MonitorApp.ps1</button><button id="again">Try again</button></div></div>
+<div class="row"><b>Start with</b><span id="start"></span><button id="packaged">Built-in rules</button></div>
 <div class="imb"><ul class="errors" id="errors"></ul><div id="host"></div><div id="checkSettings"></div></div>
 <div id="saveBar" hidden><span>Changes are not saved yet.</span><button id="discard">Discard</button><button id="saveRules" class="primary">Save and check</button></div>
-<div class="row"><button id="load">Open rule file</button><button id="exportRules">Save as rule file</button><button id="packaged">Use the built-in rules</button><input type="file" id="file" accept=".json,application/json" hidden></div>
+<div class="row" id="undoBar" hidden><button id="undoLast">Undo last change</button><span class="muted" id="undoText"></span></div>
+<div class="row"><button id="load">Open rule file</button><button id="exportRules">Save as rule file</button><input type="file" id="file" accept=".json,application/json" hidden></div>
 <p class="muted">Changes stay in this browser. Permissions these checks need: <span id="scopes"></span></p>
 </section>
 <section class="narrow"><h2>Display</h2><label><input type="checkbox" id="autoOpen"> Open the side panel with my first click in the Intune admin center</label>
 <p class="muted">Edge and Chrome open a side panel only after a click. Shortcut for the icon: Alt+Shift+M.</p>
+<label>Message in the Intune admin center<select id="banner"></select></label>
+<p class="muted">Only for new findings with the level Important, while the side panel is closed. Reload the admin center once after an update of the extension.</p>
 <label>Windows notifications<select id="notify"></select></label>
 <p class="muted">The side panel shows all findings in any case. The number on the icon counts what came in the last 24 hours, except "List only".</p></section>
 <section class="narrow"><h2>Findings</h2><p class="muted">The demo runs your rules on made-up data, without a tenant. It replaces the current findings until you end it.</p>

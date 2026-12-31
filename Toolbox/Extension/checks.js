@@ -37,7 +37,7 @@ export function createChecks(E, { host, settingsHost, errors, onChange, onOpen =
   const LIST = { failure: ['checks', E.CHECKS], connector: ['connectors', E.CONNECTORS], request: ['requests', E.REQUESTS], pattern: ['checks', E.PATTERNS], audit: ['actions', E.ACTIONS] };
   const copy = (o) => JSON.parse(JSON.stringify(o));
   const full = (r) => ({ on: true, note: '', level: 'normal', ...copy(DEFAULTS[r.type] || {}), ...r });
-  const EMPTY = { name: 'Intune Monitor', interval: 5, lookbackHours: 4, prefixes: '', ignoreActors: '', notify: 'off', rules: [] };
+  const EMPTY = { name: 'Intune Monitor', interval: 5, lookbackHours: 4, prefixes: '', ignoreActors: '', notify: 'off', banner: 'off', rules: [] };
   const normal = (saved) => { const c = E.current(saved); return { ...EMPTY, ...copy(c), rules: c.rules.map(full) }; };
   let config, rows, own, opened = '';   // rows = the fixed checks, own = rules with conditions, opened = the row that shows its settings
 
@@ -348,6 +348,11 @@ export function createChecks(E, { host, settingsHost, errors, onChange, onOpen =
     normal, update,
     // text: shows a message with Undo
     load(c, text) { const fn = () => { readRules(normal(c)); openUsed(); }; if (text) replace(text, fn); else { fn(); draw(); before = null; $('notice').hidden = true; } },
+    // One button per starting point. It only fills the list, with Undo.
+    startWith(box, { START, TEMPLATES }) {
+      box.className = 'start-with';
+      box.append(...Object.entries(START).map(([key, label]) => { const b = button(label, () => this.load(TEMPLATES[key], `Checks replaced with "${label}".`)); b.dataset.tpl = key; return b; }));
+    },
     // From a stored copy, which can be unfinished
     known: (r) => !!(r && DEFAULTS[r.type]),
     setGranted(list) { granted = list; update(); },

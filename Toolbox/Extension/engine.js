@@ -3,6 +3,8 @@
 export const LEVELS = { high: 'Important', normal: 'Normal', quiet: 'List only' };
 // Notifications of the operating system. The side panel and the number on the icon don't depend on it.
 export const NOTIFY = { off: 'Off', high: 'Important only', all: 'Important and Normal' };
+// Message in the Intune admin center for new findings with the level Important
+export const BANNER = { off: 'Off', card: 'Card at the bottom right', bar: 'Bar at the top' };
 export const RANK = { quiet: 0, normal: 1, high: 2 };
 
 // Audit log activities. test = pattern on activityType ("Delete MobileApp", "assignDeviceHealthScript DeviceHealthScript").
@@ -41,8 +43,8 @@ export const CONDITIONS = {
   noUser: { label: 'has no primary user', text: () => 'No primary user in Intune.', test: (d) => !d.userPrincipalName },
   enrolled: { label: 'is newly enrolled (last 24 hours)', text: (d) => `Enrolled: ${(d.enrolledDateTime || '').slice(0, 16).replace('T', ' ')} UTC.`, test: (d, v, now) => now - Date.parse(d.enrolledDateTime) < 864e5 }
 };
-export const OBJECTS = { policy: 'configuration policies', ring: 'update rings', compliance: 'compliance policies', app: 'apps' };
-export const TARGETS = { allDevices: 'All devices', allUsers: 'All users', foreign: 'a group with another number', any: 'anything', group: 'a group named' };
+export const OBJECTS = { policy: 'configuration policies', ring: 'update rings', compliance: 'compliance policies', app: 'apps', script: 'scripts and remediations' };
+export const TARGETS = { allDevices: 'All devices', allUsers: 'All users', foreign: 'a group with another number', other: 'a group without a number', any: 'anything', group: 'a group named' };
 // scope = delegated permission from the Graph reference
 const SERVICE = 'DeviceManagementServiceConfig.Read.All', CONFIGURATION = 'DeviceManagementConfiguration.Read.All';
 export const CONNECTORS = {
@@ -232,10 +234,10 @@ export function checkGroups(groups, devices, config) {
 }
 
 /* ---------- assignments ---------- */
-/* objects = [{id, name, kind: policy|ring|compliance|app, assignments}], groupNames = {groupId: displayName} */
+/* objects = [{id, name, kind: policy|ring|compliance|app|script, assignments}], groupNames = {groupId: displayName} */
 export function checkAssignments(objects, groupNames, creators, config) {
   const num = numbering(config), out = [];
-  const KIND = { policy: 'Configuration policy', ring: 'Update ring', compliance: 'Compliance policy', app: 'App' };
+  const KIND = { policy: 'Configuration policy', ring: 'Update ring', compliance: 'Compliance policy', app: 'App', script: 'Script' };
   for (const r of active(config, 'assignment')) {
     for (const o of objects) {
       if (!r.objects.includes(o.kind)) continue;
@@ -253,6 +255,7 @@ export function checkAssignments(objects, groupNames, creators, config) {
         if (isDevices && r.targets.includes('allDevices')) add(key, where, 'It reaches every device in the tenant.');
         else if (isUsers && r.targets.includes('allUsers')) add(key, where, 'It reaches every user in the tenant.');
         else if (gName && r.targets.includes('foreign') && number !== null && num.of(gName) !== null && num.of(gName) !== number) add(key, where, `The object belongs to number ${number}, the group to number ${num.of(gName)}.`);
+        else if (gName && r.targets.includes('other') && number !== null && num.of(gName) === null) add(key, where, `The object belongs to number ${number}, the group has no number.`);
         else if (gName && r.targets.includes('group') && wildcard(r.targetValue)(gName)) add(key, where, '');
         else if (r.targets.includes('any')) add(key, where, '');
       }
@@ -839,7 +842,7 @@ export function scopesFor(config) {
     if (r.type === 'device') s.add('DeviceManagementManagedDevices.Read.All');
     if (r.type === 'group') ['DeviceManagementManagedDevices.Read.All', 'GroupMember.Read.All', 'Device.Read.All'].forEach((x) => s.add(x));
     if (r.type === 'group' && r.author) s.add('AuditLog.Read.All');
-    if (r.type === 'assignment') { s.add('GroupMember.Read.All'); if (r.objects.includes('app')) s.add('DeviceManagementApps.Read.All'); if (r.objects.some((o) => o !== 'app')) s.add('DeviceManagementConfiguration.Read.All'); }
+    if (r.type === 'assignment') { s.add('GroupMember.Read.All'); if (r.objects.includes('app')) s.add('DeviceManagementApps.Read.All'); if (r.objects.includes('script')) s.add('DeviceManagementScripts.Read.All'); if (r.objects.some((o) => o !== 'app' && o !== 'script')) s.add('DeviceManagementConfiguration.Read.All'); }
     if (r.type === 'connector') r.connectors.forEach((c) => s.add(CONNECTORS[c].scope));
     if (r.type === 'request') r.requests.forEach((q) => s.add(REQUESTS[q].scope));
     if (r.type === 'pattern') { s.add('DeviceManagementApps.Read.All'); if (r.checks.some((c) => c === 'burst' || c === 'repeat')) s.add('DeviceManagementManagedDevices.Read.All'); }
@@ -884,6 +887,13 @@ export function stillChecked(f, config) {
   const key = f.id.split(':')[1];
   return !['failure', 'connector', 'request', 'pattern'].includes(f.source) || config.rules.some((r) => r.on && r.type === f.source && r[LISTS[r.type]].includes(key));
 }
+// Undo: findings that the change removed or gave another level. What happened since then (new devices, dismissed) stays.
+export const touched = (before, after) => before.filter((f) => { const x = after.find((y) => y.id === f.id); return !x || x.level !== f.level || x.rule !== f.rule; });
+export function putBack(list, old) {
+  return [...list.map((f) => { const o = old.find((x) => x.id === f.id); return o ? { ...f, level: o.level, rule: o.rule } : f; }), ...old.filter((o) => !list.some((f) => f.id === o.id))];
+}
+// Name of a check for the text of a change
+export const checkName = (type, key) => ({ failure: CHECKS, connector: CONNECTORS, request: REQUESTS, pattern: PATTERNS }[type][key] || {}).label || key;
 // Rules saved with an older version: the update reports need DeviceManagementConfiguration.ReadWrite.All, so that check is gone
 export function current(config) {
   if (!config || !Array.isArray(config.rules)) return config;
@@ -895,6 +905,7 @@ export function problems(config) {
   const out = [];
   if (!config || !Array.isArray(config.rules)) return ['This is not a rule file of the Intune monitor.'];
   if (!String(config.name || '').trim()) out.push('Enter a name for the extension.');
+  if (config.banner !== undefined && !Object.hasOwn(BANNER, config.banner)) out.push('Unknown value for the message in the admin center.');
   if (config.notify !== undefined && !Object.hasOwn(NOTIFY, config.notify)) out.push('Unknown value for the notifications.');
   if (!config.rules.some((r) => r.on)) out.push('Turn on at least one rule.');
   const ids = new Set();

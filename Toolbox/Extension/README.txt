@@ -17,6 +17,8 @@ that syncs the devices. On a conflict, "Compare the policies" opens a window wit
 It only reads, and "Copy as PowerShell" there gives you the same queries as a script. The extension never runs it. Read it and run it in your own session.
 In the admin center: select a device or app name, right-click, "Show findings for ...". The panel
 also offers the actions for this device, even if it has no finding.
+New findings with the level Important also show as a card or a bar in the admin center while the side panel is closed.
+Choose it in the settings: card, bar or off. "Close" hides the message only, the finding stays in the panel.
 Links open in the tab with the Intune admin center. Ctrl+click opens a new tab. Reload the admin center once after you
 installed or updated the extension.
 
@@ -42,7 +44,7 @@ Accept it there in the sign-in window, or download New-MonitorApp.ps1 from the s
 
 Update the extension
 Extract the new package over the old folder and select Reload on the extensions page. IDs and findings stay.
-Checks that you changed in the settings stay active until you select "Use the built-in rules".
+Checks that you changed in the settings stay active until you select "Built-in rules" and save. "Undo last change" in the settings, or "Undo" in the side panel, takes back the last changes of the checks (up to 10). After "Dismiss" and "Dismiss all" the side panel also shows "Undo"; right-click a dismissed finding > "Show again" works later, too.
 
 Windows notifications
 Off by default. The settings of the extension have a switch: off, important only, important and normal.
