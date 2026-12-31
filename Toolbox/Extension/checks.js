@@ -37,7 +37,7 @@ export function createChecks(E, { host, settingsHost, errors, onChange, onOpen =
   const LIST = { failure: ['checks', E.CHECKS], connector: ['connectors', E.CONNECTORS], request: ['requests', E.REQUESTS], pattern: ['checks', E.PATTERNS], audit: ['actions', E.ACTIONS] };
   const copy = (o) => JSON.parse(JSON.stringify(o));
   const full = (r) => ({ on: true, note: '', level: 'normal', ...copy(DEFAULTS[r.type] || {}), ...r });
-  const EMPTY = { name: 'Intune Monitor', interval: 5, lookbackHours: 4, prefixes: '', ignoreActors: '', notify: 'off', rules: [] };
+  const EMPTY = { name: 'Intune Monitor', interval: 5, lookbackHours: 4, prefixes: '', ignoreActors: '', notify: 'off', banner: 'off', rules: [] };
   const normal = (saved) => { const c = E.current(saved); return { ...EMPTY, ...copy(c), rules: c.rules.map(full) }; };
   let config, rows, own, opened = '';   // rows = the fixed checks, own = rules with conditions, opened = the row that shows its settings
 

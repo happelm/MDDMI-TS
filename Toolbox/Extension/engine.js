@@ -3,6 +3,8 @@
 export const LEVELS = { high: 'Important', normal: 'Normal', quiet: 'List only' };
 // Notifications of the operating system. The side panel and the number on the icon don't depend on it.
 export const NOTIFY = { off: 'Off', high: 'Important only', all: 'Important and Normal' };
+// Message in the Intune admin center for new findings with the level Important
+export const BANNER = { off: 'Off', card: 'Card at the bottom right', bar: 'Bar at the top' };
 export const RANK = { quiet: 0, normal: 1, high: 2 };
 
 // Audit log activities. test = pattern on activityType ("Delete MobileApp", "assignDeviceHealthScript DeviceHealthScript").
@@ -903,6 +905,7 @@ export function problems(config) {
   const out = [];
   if (!config || !Array.isArray(config.rules)) return ['This is not a rule file of the Intune monitor.'];
   if (!String(config.name || '').trim()) out.push('Enter a name for the extension.');
+  if (config.banner !== undefined && !Object.hasOwn(BANNER, config.banner)) out.push('Unknown value for the message in the admin center.');
   if (config.notify !== undefined && !Object.hasOwn(NOTIFY, config.notify)) out.push('Unknown value for the notifications.');
   if (!config.rules.some((r) => r.on)) out.push('Turn on at least one rule.');
   const ids = new Set();

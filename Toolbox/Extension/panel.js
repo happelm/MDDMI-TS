@@ -236,6 +236,7 @@ document.addEventListener('click', (e) => {
   send('open', a.href);
 });
 send('wake');
+send('seen');
 $('signin').addEventListener('click', () => send('signIn'));
 $('demo').addEventListener('click', () => send('demo', true));
 $('endDemo').addEventListener('click', () => send('demo', false));

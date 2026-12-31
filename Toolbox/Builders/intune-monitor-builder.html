@@ -36,6 +36,7 @@ Choose what to check and how important it is, then download. This page signs in 
 
 <div id="view-settings" class="page" role="tabpanel" aria-labelledby="tab-settings">
   <div class="field"><label for="name">Name of the extension</label><input type="text" id="name" maxlength="45"></div>
+  <div class="field"><label for="banner">Message in the Intune admin center</label><select id="banner"><option value="off">Off</option><option value="card">Card at the bottom right</option><option value="bar">Bar at the top</option></select><span class="hint">Only for new findings with the level Important, while the side panel is closed.</span></div>
   <div class="field"><label for="notify">Windows notifications</label><select id="notify"><option value="off">Off</option><option value="high">Important only</option><option value="all">Important and Normal</option></select><span class="hint">The number on the icon works without them.</span></div>
   <div id="settingsHost"></div>
 </div>
@@ -104,7 +105,7 @@ Choose what to check and how important it is, then download. This page signs in 
     onChange({ config, text, problems, count, scopes }) {
       $('zip').disabled = $('json').disabled = $('ps1').disabled = problems.length > 0;
       $('tab-rules').textContent = `Checks (${count})`;
-      $('name').value = config.name; $('notify').value = config.notify;
+      $('name').value = config.name; $('notify').value = config.notify; $('banner').value = config.banner;
       $('scopes').replaceChildren(...(scopes.size ? [...scopes].map(([s, n]) => el('tr', {}, el('td', {}, el('code', {}, s)), el('td', { title: n.join('\n') }, ui.first(n)))) : [el('tr', {}, el('td', { colSpan: 2 }, 'None'))]));
       if (text !== last) { $('done').textContent = ''; last = text; }
       try { localStorage.setItem(KEY, text); } catch { /* storage is off: nothing is kept */ }
@@ -155,6 +156,7 @@ Choose what to check and how important it is, then download. This page signs in 
     catch (e) { $('errors').replaceChildren(el('li', {}, f.name + ' was not loaded. ' + e.message)); }
   });
   $('name').addEventListener('input', () => { ui.config.name = $('name').value; ui.update(); });
+  $('banner').addEventListener('change', () => { ui.config.banner = $('banner').value; ui.update(); });
   $('notify').addEventListener('change', () => { ui.config.notify = $('notify').value; ui.update(); });
   ui.startWith($('start'), T);
   const bar = document.querySelector('.topbar');   // the menu of the site stays on top

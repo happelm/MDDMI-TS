@@ -1,4 +1,4 @@
-import { current, checkAudit, checkGroups, checkAssignments, checkDevices, checkConnectors, checkRequests, checkFailures, changeRows, addChanges, checkPatterns, CHANGE_DAYS, KEEP_DAYS, connectorRows, table, CHECKS, mergeFindings, CONNECTORS, NOTIFY, STATES, groupPattern, problems, scopesFor, usable, withLevel, checkOf, stillChecked, touched, putBack, checkName, LEVELS, shortUser, conflictOf, compareValues } from './engine.js';
+import { current, checkAudit, checkGroups, checkAssignments, checkDevices, checkConnectors, checkRequests, checkFailures, changeRows, addChanges, checkPatterns, CHANGE_DAYS, KEEP_DAYS, connectorRows, table, CHECKS, mergeFindings, CONNECTORS, NOTIFY, STATES, groupPattern, problems, scopesFor, usable, withLevel, checkOf, stillChecked, touched, putBack, checkName, LEVELS, BANNER, shortUser, conflictOf, compareValues } from './engine.js';
 import { getToken, signIn, recheck, missingScopes, SignInNeeded } from './auth.js';
 import { demoGraph } from './demo.js';
 
@@ -11,13 +11,13 @@ const local = chrome.storage.local;
 let running = false;
 chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });   // a click on the icon opens and closes the panel
 
-// settings = { tenantId, clientId, paused, demo, notify, autoOpen }; config = rules. Both start with the values that the builder wrote into config.json.
+// settings = { tenantId, clientId, paused, demo, notify, banner, autoOpen }; config = rules. Both start with the values that the builder wrote into config.json.
 let shipped;
 const packaged = async () => (shipped ||= await (await fetch(chrome.runtime.getURL('config.json'))).json());
 async function settings() {
   const s = await local.get(['settings', 'config']), p = await packaged();
   const own = current(s.config), config = own && !problems(own).length ? own : p.config;
-  return { tenantId: p.tenantId || '', clientId: p.clientId || '', paused: false, demo: false, autoOpen: false, notify: config.notify || 'off', ...(s.settings || {}), config };
+  return { tenantId: p.tenantId || '', clientId: p.clientId || '', paused: false, demo: false, autoOpen: false, notify: config.notify || 'off', banner: config.banner || p.config.banner || 'off', ...(s.settings || {}), config };
 }
 
 async function graph(cfg, path, options = {}, retried = false) {
@@ -372,6 +372,28 @@ async function compare(id) {
     rows: rows.map((r) => { const n = names[r.setting]; return n ? { ...r, name: n.name, values: r.values.map((v) => (v === null ? v : n.options[v] || v)) } : r; }) };
 }
 
+// New important findings for the message in the admin center (open.js shows it). Seen = closed there, or the side panel was open.
+const bannerKey = (f) => f.id + '@' + f.time;   // a finding that is reported again has a new time
+async function bannerList() {
+  const { findings = [], bannerSeen = [] } = await local.get(['findings', 'bannerSeen']);
+  return findings.filter((f) => f.state === 'open' && f.level === 'high' && Date.now() - Date.parse(f.time) < 864e5 && !bannerSeen.includes(bannerKey(f))).sort((a, b) => b.time.localeCompare(a.time));
+}
+async function bannerSeen() {
+  const list = await bannerList();
+  if (list.length) await local.set({ bannerSeen: [...((await local.get('bannerSeen')).bannerSeen || []), ...list.map(bannerKey)].slice(-500) });
+}
+const FROM_PORTAL = {
+  async banner(arg, tab) {   // Chromium can report -1 as the window of a side panel
+    const { banner, paused } = await settings(), list = banner === 'off' || paused ? [] : await bannerList();
+    if (!list.length) return null;
+    if ((await chrome.runtime.getContexts({ contextTypes: ['SIDE_PANEL'] })).some((c) => c.windowId === tab.windowId || c.windowId < 0)) { await bannerSeen(); return null; }
+    return { style: banner, id: list[0].id, title: list[0].title, text: list[0].text.slice(0, 200), more: list.length - 1 };
+  },
+  bannerClose: () => bannerSeen(),
+  bannerDismiss: (id) => COMMANDS.dismiss([String(id)]),
+  bannerRestore: (id) => COMMANDS.restore([String(id)])
+};
+
 const store = async (change) => local.set({ settings: { ...((await local.get('settings')).settings || {}), ...change } });
 // The rules before each change, newest first. config null = the rules of the package.
 const HISTORY = 10;
@@ -401,6 +423,8 @@ const COMMANDS = {
   },
   async pause(on) { await store({ paused: !!on }); if (!on) await poll(); },
   async notify(value) { if (!Object.hasOwn(NOTIFY, value)) throw new Error('Unknown value.'); await store({ notify: value }); if (value === 'off') await clearNotes(); },
+  async banner(value) { if (!Object.hasOwn(BANNER, value)) throw new Error('Unknown value.'); await store({ banner: value }); },
+  async seen() { await bannerSeen(); },   // the side panel was opened
   async open(url) { await openLink(url); },
   async compare(id) { return compare(id); },
   async autoOpen(on) { await store({ autoOpen: !!on }); },
@@ -486,6 +510,10 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
   // From open.js in the portal. No await before open(): the browser accepts it only directly after the click.
   if (m && m.cmd === 'openPanel' && sender.tab) { chrome.sidePanel.open({ windowId: sender.tab.windowId }).catch(() => {}); return false; }
   if (m && m.cmd === 'portal' && sender.tab) { COMMANDS.wake(); return false; }
+  if (m && Object.hasOwn(FROM_PORTAL, m.cmd) && sender.tab && sender.frameId === 0 && (sender.url || '').startsWith('https://intune.microsoft.com/')) {
+    FROM_PORTAL[m.cmd](m.arg, sender.tab).then((data) => reply({ data }), () => reply({}));
+    return true;
+  }
   const fromExtension = (sender.url || '').startsWith(chrome.runtime.getURL(''));
   if (!m || !Object.hasOwn(COMMANDS, m.cmd) || !fromExtension) return false;
   COMMANDS[m.cmd](m.arg).then((data) => reply({ ok: true, data }), (e) => reply({ ok: false, error: e.message }));

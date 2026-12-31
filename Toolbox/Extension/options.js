@@ -1,7 +1,7 @@
 import * as E from './engine.js';
 import { createChecks } from './checks.js';
 import * as T from './templates.js';
-const { toCsv, scopesFor, NOTIFY } = E;
+const { toCsv, scopesFor, NOTIFY, BANNER } = E;
 const $ = (id) => document.getElementById(id);
 const GUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const say = (text, bad) => { $('msg').textContent = text; $('msg').className = bad ? 'error' : 'muted'; };
@@ -37,10 +37,13 @@ async function draw(fields) {
   $('undoBar').hidden = !s.undo;
   $('undoText').textContent = s.undo ? `${s.undo.text} (${new Date(s.undo.time).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })})` : '';
   $('notify').value = s.notify;
+  $('banner').value = s.banner;
   $('autoOpen').checked = s.autoOpen;
   demo = s.demo;
   $('demo').textContent = demo ? 'End demo' : 'Show demo data';
 }
+$('banner').append(...Object.entries(BANNER).map(([v, t]) => new Option(t, v)));
+$('banner').addEventListener('change', () => run('banner', $('banner').value, 'Saved.'));
 $('notify').append(...Object.entries(NOTIFY).map(([v, t]) => new Option(t, v)));
 $('notify').addEventListener('change', () => run('notify', $('notify').value, 'Saved.'));
 $('autoOpen').addEventListener('change', () => run('autoOpen', $('autoOpen').checked, 'Saved. It works after the next reload of the admin center.'));
