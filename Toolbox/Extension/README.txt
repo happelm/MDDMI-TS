@@ -6,6 +6,8 @@ Tabs for apps, policies, devices, security, service and changes. "New in the las
 even if you dismissed it. Click the device names to see all of them with the reason.
 Next to a failed app, policy or script you see who changed it in the 7 days before (Intune audit log). This is only the
 order in time and no proof of the cause. It needs DeviceManagementApps.Read.All, which the app check already uses.
+Admin tasks: waiting Multi Admin Approval and EPM elevation requests, and Defender security tasks that are not accepted or not completed.
+The extension only shows them. Approve or accept them in the admin center.
 The tab Changes shows patterns that one line of the Intune audit log does not show: one account deletes many things in a
 short time, something new goes to All devices without a group first, something was assigned only for a short time, something
 new is not assigned after a day, two accounts change the same object, someone repeats the same device action.
@@ -31,13 +33,16 @@ Connect
    It creates one app registration with delegated read permissions, for your account only.
 2. Enter tenant ID and client ID in the settings and select "Save and sign in".
 
-Change the rules
-Build them again in the builder and load monitor-rules.json in the settings. If the builder shows other permissions
-than before, run New-MonitorApp.ps1 of the new package with -Update first.
+Change the checks
+The settings of the extension have the same list as the builder: choose a level per check, then "Save and check".
+Or right-click a finding, "Change this check...". Changes stay in this browser. "Save as rule file" writes them to monitor-rules.json,
+for another computer or a colleague.
+If a check needs a permission that the app registration does not have, the settings show it and all other checks go on.
+Accept it there in the sign-in window, or download New-MonitorApp.ps1 from the settings and run it with -Update.
 
 Update the extension
 Extract the new package over the old folder and select Reload on the extensions page. IDs and findings stay.
-A rule file loaded in the settings stays active until you select "Use the built-in rules".
+Checks that you changed in the settings stay active until you select "Use the built-in rules".
 
 Windows notifications
 Off by default. The settings of the extension have a switch: off, important only, important and normal.

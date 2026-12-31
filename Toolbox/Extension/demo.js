@@ -57,7 +57,9 @@ const ANSWERS = {
   groups: () => [{ id: 'g1', displayName: 'Student1Devices' }, { id: 'g2', displayName: 'Student2Devices' }],
   'auditLogs/directoryAudits': () => [{ activityDateTime: ago(0.5), initiatedBy: { user: { userPrincipalName: user(1) } }, targetResources: [{ id: 'member6', group: 'g1' }] }],
   'deviceAppManagement/vppTokens': () => [{ id: 'vpp1', displayName: 'Contoso iPads', state: 'valid', lastSyncStatus: 'completed', lastSyncDateTime: ago(5), expirationDateTime: ago(-300) }],
-  'deviceManagement/operationApprovalRequests': () => [{ id: 'req1', status: 'needsApproval', payloadOperation: 'Create', payloadName: 'Set-Wallpaper', requestDateTime: ago(0.3), requestJustification: 'New branding', requestor: { user: { Upn: user(6) } } }]
+  'deviceManagement/operationApprovalRequests': () => [{ id: 'req1', status: 'needsApproval', payloadOperation: 'Create', payloadName: 'Set-Wallpaper', requestDateTime: ago(0.3), requestJustification: 'New branding', requestor: { user: { Upn: user(6) } } }],
+  'deviceManagement/elevationRequests': () => [{ id: 'epm1', status: 'pending', requestCreatedDateTime: ago(0.4), requestedByUserPrincipalName: user(3), requestJustification: 'Printer driver', applicationDetail: { fileName: 'setup.exe' } }],
+  'deviceAppManagement/deviceAppManagementTasks': () => [{ id: 'task1', status: 'pending', priority: 'high', displayName: 'Update 7-Zip', createdDateTime: ago(3), dueDateTime: ago(-14 * 24), managedDeviceCount: 4 }]
 };
 const run = (n) => ({ id: 'run' + n, detectionState: 'fail', remediationState: 'remediationFailed', postRemediationDetectionScriptOutput: 'BIOS version 1.35 is too old', lastStateUpdateDateTime: ago(480), managedDevice: { id: 'dev' + n, deviceName: `PC-STUDENT${n}`, userPrincipalName: user(n) } });
 function inBatch(r) {

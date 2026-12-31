@@ -57,6 +57,7 @@ export const CONNECTORS = {
 export const REQUESTS = {
   approval: { label: 'Multi Admin Approval request is waiting', scope: CONFIGURATION },
   elevation: { label: 'EPM elevation request is waiting', scope: CONFIGURATION },
+  security: { label: 'Defender security task is open', scope: 'DeviceManagementApps.Read.All' },
   health: { label: 'Microsoft reports an open Intune issue', scope: 'ServiceHealth.Read.All' }
 };
 // Failures that Intune only shows in reports. Each check has a tab in the side panel.
@@ -287,7 +288,7 @@ export function connectorRows(kind, body) {
     if (kind === 'apns' && date(o.expirationDateTime)) add(o, CONNECTORS.apns.label, { expires: o.expirationDateTime, info: `${o.appleIdentifier ? `Apple Account ${o.appleIdentifier}. ` : ''}Renew it with the same Apple Account.` });
     if (kind === 'vpp') add(o, `VPP token "${o.displayName || o.organizationName || o.id}"`, { expires: date(o.expirationDateTime), sync: date(o.lastSyncDateTime),
       bad: [o.state && !['valid', 'expired'].includes(o.state) && 'state ' + o.state, o.lastSyncStatus === 'failed' && 'the last sync failed'] });
-    if (kind === 'ade') add(o, `ADE token "${o.tokenName || o.id}"`, { expires: date(o.tokenExpirationDateTime), sync: date(o.lastSuccessfulSyncDateTime), bad: [o.lastSyncErrorCode && 'Apple reports error ' + o.lastSyncErrorCode] });
+    if (kind === 'ade') add(o, `ADE token "${o.tokenName || o.id}"`, { expires: date(o.tokenExpirationDateTime), sync: date(o.lastSuccessfulSyncDateTime), failed: o.lastSyncErrorCode ? `Error code ${o.lastSyncErrorCode} of the last sync with Apple. Check in Apple Business Manager if new terms and conditions wait for an administrator and if the token is still valid.` : '' });
     // No sync age here: a healthy binding can show an app sync that is more than a week old
     if (kind === 'play' && o.bindStatus && o.bindStatus !== 'notBound') add(o, CONNECTORS.play.label, { bad: [o.bindStatus !== 'boundAndValidated' && 'binding ' + o.bindStatus, o.lastAppSyncStatus && !['success', 'none'].includes(o.lastAppSyncStatus) && 'app sync ' + o.lastAppSyncStatus] });
     if (kind === 'mtd' && !['unavailable', 'available', 'notSetUp'].includes(o.partnerState)) add(o, o.id === MDE ? 'Connector for Microsoft Defender for Endpoint' : `Mobile Threat Defense connector ${o.partnerDisplayName || o.id}`, { sync: date(o.lastHeartbeatDateTime), bad: [o.partnerState !== 'enabled' && 'state ' + o.partnerState] });
@@ -312,19 +313,22 @@ export function checkConnectors(rows, config, now) {
         // App credentials: an old one is not a problem when a newer one is valid, or when it has been dead for a month
         const old = c.kind === 'appCreds' && (left < -30 || (c.newer && Date.parse(c.newer) > now));
         if (left <= 0) { if (!old) add('expiry', 'has expired', on, 3); }
-        else if (left <= Number(r.expireDays)) add('expiry', `expires in ${left < 1 ? 'less than 1 day' : days(Math.floor(left))}`, on + (c.newer ? ` The app has another one that is valid until ${c.newer.slice(0, 10)}.` : ''), left <= 7 ? 2 : 1);
+        else if (left <= Number(r.expireDays)) add('expiry', `expires in ${left < 1 ? 'less than 1 day' : days(Math.floor(left))}`, on + (c.newer ? ` The app has another one that is valid until ${c.newer.slice(0, 10)}.` : ''), left <= 7 ? 2 : left <= 30 ? 1.5 : 1);
       }
       const age = c.sync ? (now - Date.parse(c.sync)) / DAY : 0;
       if (Number(r.syncDays) > 0 && age >= Number(r.syncDays)) add('sync', `had no contact for ${days(Math.floor(age))}`, `Last successful contact ${c.sync.slice(0, 16).replace('T', ' ')} UTC.`);
-      if (c.bad.length) add('state', 'has a problem', cap(c.bad.join(', ')) + '.');
+      // A failed sync and the expiry date belong together: both are often solved with a new token
+      const facts = [c.sync && `Last successful sync ${c.sync.slice(0, 16).replace('T', ' ')} UTC.`, c.expires && Date.parse(c.expires) > now && `Expires in ${days(Math.floor((Date.parse(c.expires) - now) / DAY))} (${c.expires.slice(0, 10)}).`].filter(Boolean).join(' ');
+      if (c.failed) add('state', 'failed to sync', [c.failed, facts].filter(Boolean).join(' '));
+      else if (c.bad.length) add('state', 'has a problem', [cap(c.bad.join(', ')) + '.', facts].filter(Boolean).join(' '));
     }
   }
   return collect(out);
 }
 
 /* ---------- waiting requests and service health ---------- */
-/* data = {approval: [...], elevation: [...], health: [...]} as returned by Graph */
-export function checkRequests(data, config) {
+/* data = {approval: [...], elevation: [...], security: [...], health: [...]} as returned by Graph */
+export function checkRequests(data, config, now = Date.now()) {
   const out = [], until = (t) => (t ? ` It ends ${t.slice(0, 16).replace('T', ' ')} UTC.` : ''), why = (t) => (t ? `Reason: ${t.trim()}.` : 'No reason given.');
   for (const r of active(config, 'request')) {
     const add = (kind, o, time, title, text, who) => out.push({ id: `request:${kind}:${o.id}`, source: 'request', rule: r.id, level: r.level, time, title, text: text + note(r), link: '', who: who ? shortUser(who) : '' });
@@ -334,6 +338,15 @@ export function checkRequests(data, config) {
     }
     if (r.requests.includes('elevation')) for (const o of data.elevation || []) {
       if (o.status === 'pending') add('elevation', o, o.requestCreatedDateTime, `${shortUser(o.requestedByUserPrincipalName)} asks to run ${(o.applicationDetail && o.applicationDetail.fileName) || 'a file'} elevated`, why(o.requestJustification) + until(o.requestExpiryDateTime), o.requestedByUserPrincipalName);
+    }
+    if (r.requests.includes('security')) for (const o of data.security || []) {
+      if (o.status !== 'pending' && o.status !== 'active') continue;
+      const n = o.managedDeviceCount, text = [o.status === 'pending' ? 'Not accepted yet.' : 'Accepted, but not completed.'];
+      if (o.priority === 'high') text.push('High priority.');
+      if (n > 0) text.push(`${n} vulnerable device${n === 1 ? '' : 's'}.`);
+      if (o.dueDateTime && !o.dueDateTime.startsWith('0001')) text.push(`${Date.parse(o.dueDateTime) < now ? 'Overdue since' : 'Due'} ${o.dueDateTime.slice(0, 10)}.`);
+      if (o.creatorNotes && o.creatorNotes.trim()) text.push(`Note: ${o.creatorNotes.trim()}`);
+      add('security', o, o.createdDateTime, `Defender security task: ${o.displayName || o.appName || o.id}`, text.join(' '), o.creator);
     }
     if (r.requests.includes('health')) for (const o of data.health || []) {
       if (!o.isResolved) add('health', o, o.startDateTime, `Intune ${o.classification === 'incident' ? 'incident' : 'advisory'} ${o.id}: ${o.title}`, (o.impactDescription || '').trim());
@@ -833,6 +846,43 @@ export function scopesFor(config) {
     if (r.type === 'failure') r.checks.forEach((c) => CHECKS[c].scopes.forEach((x) => s.add(x)));
   }
   return [...s].sort();
+}
+// Rule types with a list: every entry works on its own
+const LISTS = { failure: 'checks', connector: 'connectors', request: 'requests', pattern: 'checks', audit: 'actions', assignment: 'objects' };
+// The rules without the parts that need a missing permission. One missing permission must not stop the other checks.
+export function usable(config, missing) {
+  if (!missing || !missing.length) return config;
+  const ok = (r) => !scopesFor({ rules: [{ ...r, on: true }] }).some((s) => missing.includes(s));
+  return { ...config, rules: config.rules.map((r) => {
+    if (!r.on || ok(r)) return r;
+    if (r.type === 'group' && r.author && ok({ ...r, author: false })) return { ...r, author: false };
+    const list = LISTS[r.type], left = list ? r[list].filter((k) => ok({ ...r, [list]: [k] })) : [];
+    return left.length ? { ...r, [list]: left } : { ...r, on: false };
+  }) };
+}
+// The check behind a finding, for example failure:laps. Only for types where one entry of the list is one check.
+export function checkOf(f, config) {
+  const key = ['failure', 'connector', 'request', 'pattern'].includes(f.source) ? f.id.split(':')[1] : '', r = config.rules.find((x) => x.id === f.rule);
+  return key && r && r[LISTS[r.type]].includes(key) ? { key, rule: r, name: `${r.type}:${key}` } : null;
+}
+// Another level for one check of a rule. The other checks of the rule stay as they are.
+export function withLevel(config, id, key, level) {
+  const at = config.rules.findIndex((r) => r.id === id), r = config.rules[at], list = r && LISTS[r.type];
+  if (!list || !r[list].includes(key) || (level !== 'off' && !LEVELS[level])) throw new Error('This check is no longer in the rules.');
+  const rest = r[list].filter((k) => k !== key), next = [];
+  if (rest.length) next.push({ ...r, [list]: rest });
+  if (level !== 'off') {
+    let n = id;
+    if (rest.length) { n = `${r.type}-${key}`; for (let i = 2; config.rules.some((x) => x.id === n); i++) n = `${r.type}-${key}-${i}`; }
+    // The chosen level counts, also for many devices
+    next.push({ ...r, id: n, [list]: [key], level, ...(r.type === 'failure' && level !== 'high' ? { highFrom: 0 } : {}) });
+  }
+  return { ...config, rules: [...config.rules.slice(0, at), ...next, ...config.rules.slice(at + 1)] };
+}
+// Findings of checks that were turned off are not fixed, they are gone
+export function stillChecked(f, config) {
+  const key = f.id.split(':')[1];
+  return !['failure', 'connector', 'request', 'pattern'].includes(f.source) || config.rules.some((r) => r.on && r.type === f.source && r[LISTS[r.type]].includes(key));
 }
 // Rules saved with an older version: the update reports need DeviceManagementConfiguration.ReadWrite.All, so that check is gone
 export function current(config) {

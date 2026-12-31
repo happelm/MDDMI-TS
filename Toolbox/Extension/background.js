@@ -1,5 +1,5 @@
-import { current, checkAudit, checkGroups, checkAssignments, checkDevices, checkConnectors, checkRequests, checkFailures, changeRows, addChanges, checkPatterns, CHANGE_DAYS, KEEP_DAYS, connectorRows, table, CHECKS, mergeFindings, CONNECTORS, NOTIFY, STATES, groupPattern, problems, scopesFor, shortUser, conflictOf, compareValues } from './engine.js';
-import { getToken, signIn, SignInNeeded } from './auth.js';
+import { current, checkAudit, checkGroups, checkAssignments, checkDevices, checkConnectors, checkRequests, checkFailures, changeRows, addChanges, checkPatterns, CHANGE_DAYS, KEEP_DAYS, connectorRows, table, CHECKS, mergeFindings, CONNECTORS, NOTIFY, STATES, groupPattern, problems, scopesFor, usable, withLevel, checkOf, stillChecked, shortUser, conflictOf, compareValues } from './engine.js';
+import { getToken, signIn, recheck, missingScopes, SignInNeeded } from './auth.js';
 import { demoGraph } from './demo.js';
 
 const ASSIGNMENT_EVERY_MS = 5 * 60 * 1000;
@@ -101,6 +101,7 @@ async function readConnector(cfg, kind) {
 const REQUEST_PATHS = {
   approval: "deviceManagement/operationApprovalRequests?$filter=status eq 'needsApproval'",
   elevation: "deviceManagement/elevationRequests?$filter=status eq 'pending'",
+  security: 'deviceAppManagement/deviceAppManagementTasks',   // the engine keeps the open ones
   health: "admin/serviceAnnouncement/issues?$filter=service eq 'Microsoft Intune' and isResolved eq false"
 };
 
@@ -222,7 +223,8 @@ async function poll(force) {
   const saved = await local.get(['memory', 'findings', 'processed', 'since', 'status', 'lastAssign', 'lastConnect', 'lastFailure', 'waitUntil', 'baselined', 'trail', 'lastTrail']);
   if (saved.waitUntil && saved.waitUntil > Date.now()) return;
   running = true;
-  const { config } = cfg, now = new Date().toISOString();
+  const now = new Date().toISOString();
+  let { config } = cfg;
   const rules = (type) => config.rules.filter((r) => r.on && r.type === type);
   const memory = { names: {}, creators: {}, devices: {}, ...(saved.memory || {}) };
   const status = { lastTry: now, lastOk: (saved.status || {}).lastOk || '' };
@@ -230,9 +232,10 @@ async function poll(force) {
   if (cfg.demo) baselined = config.rules.filter((r) => r.onlyNew).map((r) => r.id);   // the demo also shows what "Only new findings" would skip
   let lastAssign = saved.lastAssign || 0, lastConnect = saved.lastConnect || 0, lastFailure = saved.lastFailure || 0, waitUntil = 0, devices = null, { trail = [], lastTrail } = saved;
   // Sources without an active rule count as checked: their old findings disappear.
-  const found = [], errors = [], checked = STATES.filter((t) => !rules(t).length);
+  const found = [], errors = [], checked = [];
   try {
-    if (!cfg.demo) await getToken(cfg);
+    if (!cfg.demo) { await getToken(cfg); config = usable(config, await missingScopes(cfg)); }
+    checked.push(...STATES.filter((t) => !rules(t).length));
     const step = async (name, fn) => {
       try { await fn(); } catch (e) {
         if (e instanceof SignInNeeded) throw e;
@@ -289,7 +292,7 @@ async function poll(force) {
     }
     if (rules('request').length) {
       const kinds = new Set(rules('request').flatMap((r) => r.requests)), before = errors.length, data = {};
-      for (const k of kinds) await step({ approval: 'Approval requests', elevation: 'Elevation requests', health: 'Service health' }[k], async () => { data[k] = await graphAll(cfg, REQUEST_PATHS[k]); checked.push('request:' + k); });
+      for (const k of kinds) await step({ approval: 'Approval requests', elevation: 'Elevation requests', security: 'Defender security tasks', health: 'Service health' }[k], async () => { data[k] = await graphAll(cfg, REQUEST_PATHS[k]); checked.push('request:' + k); });
       found.push(...checkRequests(data, config));
       if (errors.length === before) checked.push('request');
     }
@@ -370,7 +373,7 @@ async function compare(id) {
 
 const store = async (change) => local.set({ settings: { ...((await local.get('settings')).settings || {}), ...change } });
 const COMMANDS = {
-  async poll() { await setAlarm(); await poll(true); },
+  async poll() { await recheck(); await setAlarm(); await poll(true); },
   async signIn() {
     const cfg = await settings();
     if (!cfg.tenantId || !cfg.clientId) throw new Error('Enter tenant ID and client ID in the settings first.');
@@ -390,22 +393,40 @@ const COMMANDS = {
   async open(url) { await openLink(url); },
   async compare(id) { return compare(id); },
   async autoOpen(on) { await store({ autoOpen: !!on }); },
-  async info() { const { config, ...s } = await settings(); return { ...s, config }; },
+  async info() {
+    const { config, ...s } = await settings(), { granted } = await local.get('granted');
+    return { ...s, config, missing: s.demo ? [] : await missingScopes({ config }), granted: granted || null, own: !!(await local.get('config')).config };
+  },
+  // The script ran, or an admin accepts the new permissions in the sign-in window
+  async permit() { await recheck(); await signIn(await settings(), true); await local.set({ lastAssign: 0, lastConnect: 0, lastFailure: 0 }); await poll(); },
+  // From the right-click menu. The list changes at once, without reading the tenant again.
+  async level({ rule, key, level }) {
+    while (running) await new Promise((r) => setTimeout(r, 200));
+    const old = (await settings()).config, config = withLevel(old, rule, key, level), { findings = [], baselined = [] } = await local.get(['findings', 'baselined']);
+    const p = problems(config);
+    if (p.length) throw new Error(p.join(' '));
+    const now = config.rules.find((r) => !old.rules.some((x) => x.id === r.id)) || config.rules.find((r) => r.id === rule);
+    await local.set({ config, baselined: baselined.includes(rule) && now ? [...new Set([...baselined, now.id])] : baselined,
+      findings: findings.filter((f) => stillChecked(f, config)).map((f) => { const c = checkOf(f, old); return c && c.key === key && c.rule.id === rule && now ? { ...f, level, rule: now.id } : f; }) });
+    await badge();
+  },
   async connect(v) {
     const old = await settings();
     if (old.demo || (old.tenantId && old.tenantId !== v.tenantId)) { await COMMANDS.reset(); await local.remove(['memory', 'account']); }
+    if (old.tenantId !== v.tenantId || old.clientId !== v.clientId) await local.remove(['granted', 'missing']);
+    await recheck();
     await chrome.storage.session.remove('token');
     await store({ tenantId: v.tenantId, clientId: v.clientId, paused: false, demo: false });
     await COMMANDS.signIn();
   },
-  async rules(config) {   // new rule file from the builder, or null for the rules in the package
+  async rules(config) {   // from the settings or a rule file, or null for the rules in the package
     config = current(config);
     if (config) { const p = problems(config); if (p.length) throw new Error(p.join(' ')); }
-    const before = scopesFor((await settings()).config).join();
+    while (running) await new Promise((r) => setTimeout(r, 200));   // a running check would write its times afterwards
     await (config ? local.set({ config }) : local.remove('config'));
     await local.set({ lastAssign: 0, lastConnect: 0, lastFailure: 0 });
-    // Other rules can need other permissions: the token must be requested again
-    if (scopesFor((await settings()).config).join() !== before) await chrome.storage.session.remove('token');
+    const now = (await settings()).config, { findings } = await local.get('findings');
+    if (findings) await local.set({ findings: findings.filter((f) => stillChecked(f, now)) });
     await setAlarm();
     await poll();
   },
