@@ -19,8 +19,8 @@ const CSS = `
   :host { all: initial; }
   .box { position: fixed; z-index: 2147483000; box-sizing: border-box; font: 13px/1.45 "Segoe UI", system-ui, sans-serif; color: #242424; background: #fff; border: 1px solid #d1d1d1; border-left: 4px solid #b10e1c; overflow-wrap: anywhere; }
   .card { right: 20px; bottom: 20px; width: min(350px, calc(100vw - 40px)); border-radius: 8px; box-shadow: 0 8px 28px #0003; padding: 10px 10px 8px 14px; }
-  .bar { top: 40px; left: 0; right: 0; display: flex; align-items: center; gap: 10px; padding: 5px 14px; background: #fdf3f4; border-width: 0 0 1px 4px; border-bottom-color: #eeacb2; box-shadow: 0 2px 6px #0002; }
-  .head { display: flex; align-items: center; gap: 8px; color: #616161; } .head span, .bar .line { flex: 1; }
+  .bar { top: 40px; left: 0; right: 0; height: 38px; display: flex; align-items: center; gap: 10px; padding: 0 14px; background: #fdf3f4; border-width: 0 0 1px 4px; border-bottom-color: #eeacb2; box-shadow: 0 2px 6px #0002; }
+  .head { display: flex; align-items: center; gap: 8px; color: #616161; } .head span, .bar .line { flex: 1; } .bar .line { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .title { font-weight: 600; } .card .title { font-size: 14px; margin: 6px 0 2px; } .text { color: #616161; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
   .foot { display: flex; align-items: center; margin: 6px 0 0 -8px; } .foot span { margin-left: auto; color: #616161; }
   svg { width: 20px; height: 20px; flex: none; } button { font: inherit; font-weight: 600; color: #0f6cbd; background: none; border: 0; border-radius: 4px; padding: 4px 8px; cursor: pointer; white-space: nowrap; } button:hover { background: #0000000d; } button:focus-visible { outline: 2px solid #0f6cbd; }
@@ -58,7 +58,7 @@ async function refresh() {
   if (host && key === shownKey) return;
   shownKey = key;
   const open = act('Open monitor', () => { chrome.runtime.sendMessage({ cmd: 'openPanel' }).catch(() => {}); tell('bannerClose'); }), close = act('\u2715', () => tell('bannerClose'), 'x', 'Close'), title = node('div', 'title', m.title);
-  if (m.style === 'bar') { put(node('div', 'box bar', mark(), node('div', 'line', node('span', 'title', m.title), m.more ? ` and ${m.more} more important` : ''), open, close)); return; }
+  if (m.style === 'bar') { put(node('div', 'box bar', mark(), node('div', 'line', node('span', 'title', m.title), m.more ? ` and ${m.more} more important` : ''), open, close)); host.shadowRoot.querySelector('.line').title = m.title; return; }
   const dismiss = act('Dismiss', async () => {
     undoTimer = setTimeout(() => { undoTimer = 0; refresh(); }, 8000);
     await tell('bannerDismiss', m.id);

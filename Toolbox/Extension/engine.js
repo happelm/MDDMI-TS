@@ -4,7 +4,7 @@ export const LEVELS = { high: 'Important', normal: 'Normal', quiet: 'List only' 
 // Notifications of the operating system. The side panel and the number on the icon don't depend on it.
 export const NOTIFY = { off: 'Off', high: 'Important only', all: 'Important and Normal' };
 // Message in the Intune admin center for new findings with the level Important
-export const BANNER = { off: 'Off', card: 'Card at the bottom right', bar: 'Bar at the top' };
+export const BANNER = { bar: 'Bar at the top', card: 'Card at the bottom right', off: 'Off' };
 export const RANK = { quiet: 0, normal: 1, high: 2 };
 
 // Audit log activities. test = pattern on activityType ("Delete MobileApp", "assignDeviceHealthScript DeviceHealthScript").
