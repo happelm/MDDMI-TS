@@ -18,7 +18,7 @@ It only reads, and "Copy as PowerShell" there gives you the same queries as a sc
 In the admin center: select a device or app name, right-click, "Show findings for ...". The panel
 also offers the actions for this device, even if it has no finding.
 New findings with the level Important also show as a card or a bar in the admin center while the side panel is closed.
-Choose it in the settings: card, bar or off. "Close" hides the message only, the finding stays in the panel.
+Choose it in the settings: bar, card or off. "Close" hides the message only, the finding stays in the panel.
 Links open in the tab with the Intune admin center. Ctrl+click opens a new tab. Reload the admin center once after you
 installed or updated the extension.
 

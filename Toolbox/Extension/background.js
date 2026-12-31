@@ -431,7 +431,7 @@ const COMMANDS = {
   async info() {
     const { config, ...s } = await settings(), { granted } = await local.get('granted');
     const [last] = await history();
-    return { ...s, config, undo: last ? { text: last.text, time: last.time } : null, missing: s.demo ? [] : await missingScopes({ config }), granted: granted || null, own: !!(await local.get('config')).config };
+    return { ...s, config: { ...config, banner: config.banner || s.banner }, undo: last ? { text: last.text, time: last.time } : null, missing: s.demo ? [] : await missingScopes({ config }), granted: granted || null, own: !!(await local.get('config')).config };
   },
   // The script ran, or an admin accepts the new permissions in the sign-in window
   async permit() { await recheck(); await signIn(await settings(), true); await local.set({ lastAssign: 0, lastConnect: 0, lastFailure: 0 }); await poll(); },
