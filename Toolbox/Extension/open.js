@@ -19,7 +19,7 @@ const CSS = `
   :host { all: initial; }
   .box { position: fixed; z-index: 2147483000; box-sizing: border-box; font: 13px/1.45 "Segoe UI", system-ui, sans-serif; color: #242424; background: #fff; border: 1px solid #d1d1d1; border-left: 4px solid #b10e1c; overflow-wrap: anywhere; }
   .card { right: 20px; bottom: 20px; width: min(350px, calc(100vw - 40px)); border-radius: 8px; box-shadow: 0 8px 28px #0003; padding: 10px 10px 8px 14px; }
-  .bar { top: 40px; left: 0; right: 0; height: 38px; display: flex; align-items: center; gap: 10px; padding: 0 14px; background: #fdf3f4; border-width: 0 0 1px 4px; border-bottom-color: #eeacb2; box-shadow: 0 2px 6px #0002; }
+  .bar { top: 40px; left: 0; right: 0; height: 34px; display: flex; align-items: center; gap: 10px; padding: 0 14px; background: #fdf3f4; border-width: 0 0 1px 4px; border-bottom-color: #eeacb2; }
   .head { display: flex; align-items: center; gap: 8px; color: #616161; } .head span, .bar .line { flex: 1; } .bar .line { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .title { font-weight: 600; } .card .title { font-size: 14px; margin: 6px 0 2px; } .text { color: #616161; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
   .foot { display: flex; align-items: center; margin: 6px 0 0 -8px; } .foot span { margin-left: auto; color: #616161; }
