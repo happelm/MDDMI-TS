@@ -60,12 +60,20 @@ $('file').addEventListener('change', async () => {
   ui.load(j, f.name + ' opened.');
   say(JSON.stringify(ui.config) === stored ? 'These rules are already active.' : 'Save to use these rules.');
 });
-$('packaged').addEventListener('click', () => apply(null, 'The built-in rules are active.'));
+// Only fills the list. The rules of the package become active with Save, like every other change.
+let builtIn = '';
+$('packaged').addEventListener('click', async () => {
+  const { config } = await (await fetch(chrome.runtime.getURL('config.json'))).json();
+  ui.load(config, 'Built-in rules loaded.');
+  builtIn = JSON.stringify(ui.config);
+  if (builtIn === stored) return apply(null, 'These rules are already active.');
+  say('Save to use these rules.');
+});
 async function apply(config, done) {
   $('saveRules').disabled = true; say('Saved. Checking…');
   try { await ask('rules', config); stored = ''; await draw(); say(done); } catch (e) { say(e.message, true); bar(); }
 }
-$('saveRules').addEventListener('click', () => apply(ui.config, 'Saved and checked.'));
+$('saveRules').addEventListener('click', () => apply(JSON.stringify(ui.config) === builtIn ? null : ui.config, 'Saved and checked.'));
 $('discard').addEventListener('click', () => { showRules(true); say('Changes discarded.'); });
 window.addEventListener('beforeunload', (e) => { if (!$('saveBar').hidden) e.preventDefault(); });
 const download = (text, type, name) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000); };
