@@ -84,6 +84,7 @@ async function readAssignments(cfg, rules) {
   if (need.has('policy')) add(await graphAll(cfg, 'deviceManagement/configurationPolicies?$select=id,name&$expand=assignments&$top=100'), () => 'policy');
   if (need.has('compliance')) add(await graphAll(cfg, 'deviceManagement/deviceCompliancePolicies?$expand=assignments'), () => 'compliance');
   if (need.has('app')) add(await graphAll(cfg, 'deviceAppManagement/mobileApps?$filter=isAssigned eq true&$expand=assignments&$top=100'), () => 'app');
+  if (need.has('script')) for (const p of ['deviceManagementScripts', 'deviceHealthScripts']) add(await graphAll(cfg, `deviceManagement/${p}?$select=id,displayName&$expand=assignments`), () => 'script');
   return out;
 }
 

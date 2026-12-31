@@ -42,3 +42,5 @@
 
 .imb .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 @media (max-width: 700px) { .imb .cols { grid-template-columns: minmax(0, 1fr) repeat(3, 42px) 52px; } .imb .top { font-size: 11px; padding: 8px; line-height: 1.2; } .imb .top .lv { white-space: normal; font-size: 10px; } .imb .m-row > .cols { padding: 0 8px; } .imb .m-text { display: block; margin: 0; } .imb .edit { padding: 4px 10px 14px; } .imb .views button { padding: 9px 10px; } }
+
+.imb .start-with, .start-with { display: inline-flex; flex-wrap: wrap; gap: 8px; }

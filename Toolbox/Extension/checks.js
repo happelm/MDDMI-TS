@@ -348,6 +348,11 @@ export function createChecks(E, { host, settingsHost, errors, onChange, onOpen =
     normal, update,
     // text: shows a message with Undo
     load(c, text) { const fn = () => { readRules(normal(c)); openUsed(); }; if (text) replace(text, fn); else { fn(); draw(); before = null; $('notice').hidden = true; } },
+    // One button per starting point. It only fills the list, with Undo.
+    startWith(box, { START, TEMPLATES }) {
+      box.className = 'start-with';
+      box.append(...Object.entries(START).map(([key, label]) => { const b = button(label, () => this.load(TEMPLATES[key], `Checks replaced with "${label}".`)); b.dataset.tpl = key; return b; }));
+    },
     // From a stored copy, which can be unfinished
     known: (r) => !!(r && DEFAULTS[r.type]),
     setGranted(list) { granted = list; update(); },

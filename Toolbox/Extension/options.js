@@ -1,5 +1,6 @@
 import * as E from './engine.js';
 import { createChecks } from './checks.js';
+import * as T from './templates.js';
 const { toCsv, scopesFor, NOTIFY } = E;
 const $ = (id) => document.getElementById(id);
 const GUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -15,6 +16,9 @@ const ui = createChecks(E, { host: $('host'), settingsHost: $('checkSettings'), 
   const names = new Set(((info && info.missing) || []).flatMap((s) => scopes.get(s) || []));
   $('missingFor').textContent = [...names].join(', ') + '.';
 } });
+// Fills the list. The rules become active with Save. The name stays.
+ui.startWith($('start'), T);
+$('start').addEventListener('click', (e) => { if (e.target.closest('button')) say(JSON.stringify(ui.config) === stored ? 'These rules are already active.' : 'Save to use these rules.'); });
 // Shows the stored rules. Without force, changes that are not saved stay.
 function showRules(force) {
   if (!force && stored && JSON.stringify(ui.config) !== stored) return;

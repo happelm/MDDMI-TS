@@ -42,7 +42,7 @@ Accept it there in the sign-in window, or download New-MonitorApp.ps1 from the s
 
 Update the extension
 Extract the new package over the old folder and select Reload on the extensions page. IDs and findings stay.
-Checks that you changed in the settings stay active until you select "Load the built-in rules" and save. "Undo last change" in the settings, or "Undo" in the side panel, takes back the last changes of the checks (up to 10). After "Dismiss" and "Dismiss all" the side panel also shows "Undo"; right-click a dismissed finding > "Show again" works later, too.
+Checks that you changed in the settings stay active until you select "Built-in rules" and save. "Undo last change" in the settings, or "Undo" in the side panel, takes back the last changes of the checks (up to 10). After "Dismiss" and "Dismiss all" the side panel also shows "Undo"; right-click a dismissed finding > "Show again" works later, too.
 
 Windows notifications
 Off by default. The settings of the extension have a switch: off, important only, important and normal.

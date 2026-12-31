@@ -41,8 +41,8 @@ export const CONDITIONS = {
   noUser: { label: 'has no primary user', text: () => 'No primary user in Intune.', test: (d) => !d.userPrincipalName },
   enrolled: { label: 'is newly enrolled (last 24 hours)', text: (d) => `Enrolled: ${(d.enrolledDateTime || '').slice(0, 16).replace('T', ' ')} UTC.`, test: (d, v, now) => now - Date.parse(d.enrolledDateTime) < 864e5 }
 };
-export const OBJECTS = { policy: 'configuration policies', ring: 'update rings', compliance: 'compliance policies', app: 'apps' };
-export const TARGETS = { allDevices: 'All devices', allUsers: 'All users', foreign: 'a group with another number', any: 'anything', group: 'a group named' };
+export const OBJECTS = { policy: 'configuration policies', ring: 'update rings', compliance: 'compliance policies', app: 'apps', script: 'scripts and remediations' };
+export const TARGETS = { allDevices: 'All devices', allUsers: 'All users', foreign: 'a group with another number', other: 'a group without a number', any: 'anything', group: 'a group named' };
 // scope = delegated permission from the Graph reference
 const SERVICE = 'DeviceManagementServiceConfig.Read.All', CONFIGURATION = 'DeviceManagementConfiguration.Read.All';
 export const CONNECTORS = {
@@ -232,10 +232,10 @@ export function checkGroups(groups, devices, config) {
 }
 
 /* ---------- assignments ---------- */
-/* objects = [{id, name, kind: policy|ring|compliance|app, assignments}], groupNames = {groupId: displayName} */
+/* objects = [{id, name, kind: policy|ring|compliance|app|script, assignments}], groupNames = {groupId: displayName} */
 export function checkAssignments(objects, groupNames, creators, config) {
   const num = numbering(config), out = [];
-  const KIND = { policy: 'Configuration policy', ring: 'Update ring', compliance: 'Compliance policy', app: 'App' };
+  const KIND = { policy: 'Configuration policy', ring: 'Update ring', compliance: 'Compliance policy', app: 'App', script: 'Script' };
   for (const r of active(config, 'assignment')) {
     for (const o of objects) {
       if (!r.objects.includes(o.kind)) continue;
@@ -253,6 +253,7 @@ export function checkAssignments(objects, groupNames, creators, config) {
         if (isDevices && r.targets.includes('allDevices')) add(key, where, 'It reaches every device in the tenant.');
         else if (isUsers && r.targets.includes('allUsers')) add(key, where, 'It reaches every user in the tenant.');
         else if (gName && r.targets.includes('foreign') && number !== null && num.of(gName) !== null && num.of(gName) !== number) add(key, where, `The object belongs to number ${number}, the group to number ${num.of(gName)}.`);
+        else if (gName && r.targets.includes('other') && number !== null && num.of(gName) === null) add(key, where, `The object belongs to number ${number}, the group has no number.`);
         else if (gName && r.targets.includes('group') && wildcard(r.targetValue)(gName)) add(key, where, '');
         else if (r.targets.includes('any')) add(key, where, '');
       }
@@ -839,7 +840,7 @@ export function scopesFor(config) {
     if (r.type === 'device') s.add('DeviceManagementManagedDevices.Read.All');
     if (r.type === 'group') ['DeviceManagementManagedDevices.Read.All', 'GroupMember.Read.All', 'Device.Read.All'].forEach((x) => s.add(x));
     if (r.type === 'group' && r.author) s.add('AuditLog.Read.All');
-    if (r.type === 'assignment') { s.add('GroupMember.Read.All'); if (r.objects.includes('app')) s.add('DeviceManagementApps.Read.All'); if (r.objects.some((o) => o !== 'app')) s.add('DeviceManagementConfiguration.Read.All'); }
+    if (r.type === 'assignment') { s.add('GroupMember.Read.All'); if (r.objects.includes('app')) s.add('DeviceManagementApps.Read.All'); if (r.objects.includes('script')) s.add('DeviceManagementScripts.Read.All'); if (r.objects.some((o) => o !== 'app' && o !== 'script')) s.add('DeviceManagementConfiguration.Read.All'); }
     if (r.type === 'connector') r.connectors.forEach((c) => s.add(CONNECTORS[c].scope));
     if (r.type === 'request') r.requests.forEach((q) => s.add(REQUESTS[q].scope));
     if (r.type === 'pattern') { s.add('DeviceManagementApps.Read.All'); if (r.checks.some((c) => c === 'burst' || c === 'repeat')) s.add('DeviceManagementManagedDevices.Read.All'); }
