@@ -21,7 +21,7 @@ The right-click menu in the side panel copies text to the clipboard only when yo
 
 ## What is stored
 
-- In the browser profile on your computer: tenant ID, client ID, your rules (also those you change in the extension), the permissions that were granted or are missing, the findings, who created, changed, assigned or deleted an app, policy or script or started a device action in the last 9 days, the name of the last account you signed in with, and names and primary users of devices, so that a finding can name a device that was wiped. Findings can contain error texts and the last output line of a script.
+- In the browser profile on your computer: tenant ID, client ID, your rules (also those you change in the extension), the permissions that were granted or are missing, the last 10 versions of your rules with the findings that a change removed, so that you can undo it, the findings, who created, changed, assigned or deleted an app, policy or script or started a device action in the last 9 days, the name of the last account you signed in with, and names and primary users of devices, so that a finding can name a device that was wiped. Findings can contain error texts and the last output line of a script.
 - In memory only, until the browser closes: the sign-in tokens.
 - A rule file, only if you save one. It contains your rules and notes.
 - A CSV file, only if you export the findings. It contains names of users and devices.

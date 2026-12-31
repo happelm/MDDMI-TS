@@ -1,4 +1,4 @@
-import { current, checkAudit, checkGroups, checkAssignments, checkDevices, checkConnectors, checkRequests, checkFailures, changeRows, addChanges, checkPatterns, CHANGE_DAYS, KEEP_DAYS, connectorRows, table, CHECKS, mergeFindings, CONNECTORS, NOTIFY, STATES, groupPattern, problems, scopesFor, usable, withLevel, checkOf, stillChecked, shortUser, conflictOf, compareValues } from './engine.js';
+import { current, checkAudit, checkGroups, checkAssignments, checkDevices, checkConnectors, checkRequests, checkFailures, changeRows, addChanges, checkPatterns, CHANGE_DAYS, KEEP_DAYS, connectorRows, table, CHECKS, mergeFindings, CONNECTORS, NOTIFY, STATES, groupPattern, problems, scopesFor, usable, withLevel, checkOf, stillChecked, touched, putBack, checkName, LEVELS, shortUser, conflictOf, compareValues } from './engine.js';
 import { getToken, signIn, recheck, missingScopes, SignInNeeded } from './auth.js';
 import { demoGraph } from './demo.js';
 
@@ -372,6 +372,16 @@ async function compare(id) {
 }
 
 const store = async (change) => local.set({ settings: { ...((await local.get('settings')).settings || {}), ...change } });
+// The rules before each change, newest first. config null = the rules of the package.
+const HISTORY = 10;
+const history = async () => (await local.get('history')).history || [];
+async function remember(text, findings, all) {
+  const { config = null, baselined = [] } = await local.get(['config', 'baselined']);
+  await local.set({ history: [{ text, time: new Date().toISOString(), config, findings, baselined, ...(all && { all }) }, ...await history()].slice(0, HISTORY) });
+}
+// chrome.storage sorts the keys of an object
+const same = (a, b) => { const sort = (x) => (Array.isArray(x) ? x.map(sort) : x && typeof x === 'object' ? Object.fromEntries(Object.keys(x).sort().map((k) => [k, sort(x[k])])) : x); return JSON.stringify(sort(a)) === JSON.stringify(sort(b)); };
+
 const COMMANDS = {
   async poll() { await recheck(); await setAlarm(); await poll(true); },
   async signIn() {
@@ -395,7 +405,8 @@ const COMMANDS = {
   async autoOpen(on) { await store({ autoOpen: !!on }); },
   async info() {
     const { config, ...s } = await settings(), { granted } = await local.get('granted');
-    return { ...s, config, missing: s.demo ? [] : await missingScopes({ config }), granted: granted || null, own: !!(await local.get('config')).config };
+    const [last] = await history();
+    return { ...s, config, undo: last ? { text: last.text, time: last.time } : null, missing: s.demo ? [] : await missingScopes({ config }), granted: granted || null, own: !!(await local.get('config')).config };
   },
   // The script ran, or an admin accepts the new permissions in the sign-in window
   async permit() { await recheck(); await signIn(await settings(), true); await local.set({ lastAssign: 0, lastConnect: 0, lastFailure: 0 }); await poll(); },
@@ -406,9 +417,23 @@ const COMMANDS = {
     const p = problems(config);
     if (p.length) throw new Error(p.join(' '));
     const now = config.rules.find((r) => !old.rules.some((x) => x.id === r.id)) || config.rules.find((r) => r.id === rule);
-    await local.set({ config, baselined: baselined.includes(rule) && now ? [...new Set([...baselined, now.id])] : baselined,
-      findings: findings.filter((f) => stillChecked(f, config)).map((f) => { const c = checkOf(f, old); return c && c.key === key && c.rule.id === rule && now ? { ...f, level, rule: now.id } : f; }) });
+    const type = old.rules.find((r) => r.id === rule).type, was = old.rules.find((r) => r.id === rule).level;
+    if (was === level) return;
+    const next = findings.filter((f) => stillChecked(f, config)).map((f) => { const c = checkOf(f, old); return c && c.key === key && c.rule.id === rule && now ? { ...f, level, rule: now.id } : f; });
+    await remember(`${checkName(type, key)}: ${LEVELS[was]} to ${LEVELS[level] || 'Off'}`, touched(findings, next));
+    await local.set({ config, findings: next, baselined: baselined.includes(rule) && now ? [...new Set([...baselined, now.id])] : baselined });
     await badge();
+  },
+  // Takes back the last change of the rules, up to HISTORY times. Without a read of the tenant for a single check.
+  async undo() {
+    while (running) await new Promise((r) => setTimeout(r, 200));
+    const [last, ...rest] = await history(), { findings = [], baselined = [] } = await local.get(['findings', 'baselined']);
+    if (!last) throw new Error('There is nothing to undo.');
+    await (last.config ? local.set({ config: last.config }) : local.remove('config'));
+    const { config } = await settings();
+    await local.set({ history: rest, findings: putBack(findings, last.findings).filter((f) => stillChecked(f, config)), baselined: [...new Set([...baselined, ...last.baselined])], lastAssign: 0, lastConnect: 0, lastFailure: 0 });
+    await setAlarm();
+    if (last.all) await poll(); else await badge();
   },
   async connect(v) {
     const old = await settings();
@@ -423,12 +448,17 @@ const COMMANDS = {
     config = current(config);
     if (config) { const p = problems(config); if (p.length) throw new Error(p.join(' ')); }
     while (running) await new Promise((r) => setTimeout(r, 200));   // a running check would write its times afterwards
+    const { config: old = null, findings = [] } = await local.get(['config', 'findings']), now = config || (await packaged()).config, next = findings.filter((f) => stillChecked(f, now));
+    if (!same(old, config)) await remember(config ? 'Rules saved in the settings' : 'Built-in rules', touched(findings, next), true);
     await (config ? local.set({ config }) : local.remove('config'));
-    await local.set({ lastAssign: 0, lastConnect: 0, lastFailure: 0 });
-    const now = (await settings()).config, { findings } = await local.get('findings');
-    if (findings) await local.set({ findings: findings.filter((f) => stillChecked(f, now)) });
+    await local.set({ findings: next, lastAssign: 0, lastConnect: 0, lastFailure: 0 });
     await setAlarm();
     await poll();
+  },
+  async restore(ids) {
+    const { findings = [] } = await local.get('findings');
+    await local.set({ findings: findings.map((f) => ids.includes(f.id) && f.state === 'dismissed' ? { ...f, state: 'open' } : f) });
+    await badge();
   },
   async dismiss(ids) {
     const { findings = [] } = await local.get('findings');
@@ -447,6 +477,7 @@ const COMMANDS = {
   async reset() {
     while (running) await new Promise((r) => setTimeout(r, 200));   // a running check would write its result afterwards
     await local.remove(['findings', 'processed', 'since', 'status', 'lastAssign', 'lastConnect', 'lastFailure', 'waitUntil', 'baselined', 'trail', 'lastTrail']);
+    await local.set({ history: (await history()).map((h) => ({ ...h, findings: [], baselined: [] })) });   // demo and tenant never mix
     await badge();
   }
 };

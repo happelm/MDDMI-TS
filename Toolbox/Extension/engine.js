@@ -884,6 +884,13 @@ export function stillChecked(f, config) {
   const key = f.id.split(':')[1];
   return !['failure', 'connector', 'request', 'pattern'].includes(f.source) || config.rules.some((r) => r.on && r.type === f.source && r[LISTS[r.type]].includes(key));
 }
+// Undo: findings that the change removed or gave another level. What happened since then (new devices, dismissed) stays.
+export const touched = (before, after) => before.filter((f) => { const x = after.find((y) => y.id === f.id); return !x || x.level !== f.level || x.rule !== f.rule; });
+export function putBack(list, old) {
+  return [...list.map((f) => { const o = old.find((x) => x.id === f.id); return o ? { ...f, level: o.level, rule: o.rule } : f; }), ...old.filter((o) => !list.some((f) => f.id === o.id))];
+}
+// Name of a check for the text of a change
+export const checkName = (type, key) => ({ failure: CHECKS, connector: CONNECTORS, request: REQUESTS, pattern: PATTERNS }[type][key] || {}).label || key;
 // Rules saved with an older version: the update reports need DeviceManagementConfiguration.ReadWrite.All, so that check is gone
 export function current(config) {
   if (!config || !Array.isArray(config.rules)) return config;

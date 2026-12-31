@@ -14,7 +14,7 @@ const TITLES = { fresh: 'New in the last 24 hours', older: 'Open for longer', qu
 const MAX = 100;   // rows per section, the CSV export has all
 const DAY = 864e5, RANK = { high: 0, normal: 1 };
 const unfolded = new Set();   // findings whose device list is open; the list is drawn again after every check
-let rules = { rules: [] };   // for the menu
+let rules = { rules: [] }, lastChange = null;   // for the menu
 let shown = {}, person = '', tab = '', known = null;
 
 // Line icons, 20 x 20
@@ -53,7 +53,14 @@ const isOwnLink = (u) => /^https:\/\/(intune|entra)\.microsoft\.com\//.test(u ||
 /* ---------- right-click menu: copy, open, dismiss. Nothing here changes the tenant. ---------- */
 const copy = (text, what) => async () => { try { await navigator.clipboard.writeText(text); say(what + ' copied'); } catch { say('The browser did not allow copying'); } };
 let sayTimer;
-function say(text) { $('toast').textContent = text; $('toast').hidden = false; clearTimeout(sayTimer); sayTimer = setTimeout(() => { $('toast').hidden = true; }, 2500); }
+function say(text, action) {
+  $('toast').replaceChildren(el('span', '', text));
+  if (action) { const b = el('button', '', action[0]); b.addEventListener('click', () => { $('toast').hidden = true; action[1](); }); $('toast').append(b); }
+  $('toast').hidden = false; clearTimeout(sayTimer);
+  sayTimer = setTimeout(() => { $('toast').hidden = true; }, action ? 10000 : 2500);
+}
+const dismiss = async (ids) => { if ((await send('dismiss', ids)).ok) say(ids.length === 1 ? 'Finding dismissed' : `${ids.length} findings dismissed`, ['Undo', () => send('restore', ids)]); };
+const undo = async () => { if ((await send('undo')).ok) say('Change taken back'); };
 function deviceActions(d) {
   const out = [];
   if (isOwnLink(d.link)) out.push(['Open device in Intune', () => send('open', d.link)]);
@@ -69,17 +76,19 @@ function actionsFor(f) {
   out.push(['Copy finding as text', copy(asText(f), 'Finding')]);
   if (code) out.push([`Search ${code} on Microsoft Learn`, () => chrome.tabs.create({ url: 'https://learn.microsoft.com/search/?terms=' + encodeURIComponent(code) })]);
   if (script) out.push(['Copy PowerShell to sync the devices', copy(script, 'Script')]);
-  if (f.state === 'open') out.push(['Dismiss', () => send('dismiss', [f.id])]);
+  if (f.state === 'open') out.push(['Dismiss', () => dismiss([f.id])]);
+  if (f.state === 'dismissed') out.push(['Show again', () => send('restore', [f.id])]);
   const check = checkOf(f, rules);
   if (check) out.push(['Change this check…', () => { openMenu(levelActions(check), at.x, at.y, menuFrom); }]);
   return out;
 }
 // Second menu: the level of the check behind the finding. This changes only the rules in this browser.
 function levelActions({ key, rule, name }) {
-  const set = (level, text) => async () => { if ((await send('level', { rule: rule.id, key, level })).ok) say(text); };
-  return [...[['high', 'Important'], ['normal', 'Normal'], ['quiet', 'List only']].map(([level, label]) => [`${label}${rule.level === level ? ' (now)' : ''}`, set(level, 'This check is now: ' + label)]),
+  const set = (level, text) => async () => { if ((await send('level', { rule: rule.id, key, level })).ok) say(text, ['Undo', undo]); };
+  return [...[['high', 'Important'], ['normal', 'Normal'], ['quiet', 'List only']].map(([level, label]) => (rule.level === level ? [`${label} (now)`, () => {}] : [label, set(level, 'This check is now: ' + label)])),
     ['Turn this check off', set('off', 'Check turned off')],
-    ['Open the settings of this check', () => chrome.tabs.create({ url: chrome.runtime.getURL('options.html#' + name) })]];
+    ['Open the settings of this check', () => chrome.tabs.create({ url: chrome.runtime.getURL('options.html#' + name) })],
+    ...(lastChange ? [['Undo last change (' + lastChange.text + ')', undo]] : [])];
 }
 let menuFrom = null, at = { x: 0, y: 0 };
 function closeMenu(back) { if ($('menu').hidden) return; $('menu').hidden = true; if (back && menuFrom && menuFrom.isConnected) menuFrom.focus(); }
@@ -122,7 +131,7 @@ function row(f) {
   }
   if (f.devices && f.devices.length) box.append(deviceList(f));
   side.append(time);
-  if (f.state === 'open') { const b = el('button'); b.append(icon('close')); b.title = 'Dismiss'; b.setAttribute('aria-label', 'Dismiss: ' + f.title); b.addEventListener('click', () => send('dismiss', [f.id])); side.append(b); }
+  if (f.state === 'open') { const b = el('button'); b.append(icon('close')); b.title = 'Dismiss'; b.setAttribute('aria-label', 'Dismiss: ' + f.title); b.addEventListener('click', () => dismiss([f.id])); side.append(b); }
   const more = el('button', 'more'); more.append(icon('more')); more.title = 'Actions'; more.setAttribute('aria-label', 'Actions: ' + f.title); more.setAttribute('aria-haspopup', 'menu');
   more.addEventListener('click', () => { const r = more.getBoundingClientRect(); openMenu(actionsFor(f), r.right, r.bottom, more); });
   side.append(more);
@@ -167,6 +176,7 @@ async function draw() {
   const [{ data: s = {} }, { findings = [], status = {}, memory = {} }, { token }] = await Promise.all([send('info'), chrome.storage.local.get(['findings', 'status', 'memory']), chrome.storage.session.get('token')]);
   const ready = !!(s.tenantId && s.clientId), signedOut = ready && !s.demo && (!token || !!status.signIn);
   rules = s.config || rules;
+  lastChange = s.undo || null;
   $('name').textContent = document.title = chrome.runtime.getManifest().short_name || chrome.runtime.getManifest().name;
   $('status').className = s.demo ? 'demo' : status.error || status.signIn ? 'error' : ready && !s.paused && status.lastOk ? 'ok' : '';
   $('status').textContent = s.demo ? 'Demo data'
@@ -216,7 +226,7 @@ async function draw() {
   $('none').querySelector('p').textContent = words.length ? 'No open finding matches the filter' : tab ? `No open findings in ${TABS[tab]}` : 'No open findings';
   known = new Set(findings.map((f) => f.id));
 }
-for (const id of ['fresh', 'older']) $(id).querySelector('button').addEventListener('click', () => send('dismiss', shown[id].map((f) => f.id)));
+for (const id of ['fresh', 'older']) $(id).querySelector('button').addEventListener('click', () => dismiss(shown[id].map((f) => f.id)));
 $('filter').addEventListener('input', draw);
 // Opens in the tab with the admin center. Ctrl, Shift or the middle button still open a new tab.
 document.addEventListener('click', (e) => {

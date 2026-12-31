@@ -8,7 +8,7 @@ const ask = async (cmd, arg) => { const r = await chrome.runtime.sendMessage({ c
 const run = async (cmd, arg, done) => { try { await ask(cmd, arg); say(done); await draw(); } catch (e) { say(e.message, true); } };
 
 let stored = '', info = null;
-const bar = () => { const now = JSON.stringify(ui.config), bad = E.problems(ui.config).length > 0; $('saveBar').hidden = now === stored; $('saveRules').disabled = bad; };
+const bar = () => { const now = JSON.stringify(ui.config), bad = E.problems(ui.config).length > 0; $('saveBar').hidden = now === stored; $('undoLast').disabled = now !== stored; $('saveRules').disabled = bad; };
 const ui = createChecks(E, { host: $('host'), settingsHost: $('checkSettings'), errors: $('errors'), onChange: ({ config, scopes }) => {
   if (stored) bar();
   $('scopes').textContent = scopesFor(config).join(', ') || 'none';
@@ -30,6 +30,8 @@ async function draw(fields) {
   $('missing').textContent = s.missing.join(', ');
   $('update').textContent = `.\\New-MonitorApp.ps1 -TenantId ${s.tenantId || '<tenant ID>'} -RedirectUri ${chrome.identity.getRedirectURL()} -Update`;
   $('packaged').disabled = !s.own;
+  $('undoBar').hidden = !s.undo;
+  $('undoText').textContent = s.undo ? `${s.undo.text} (${new Date(s.undo.time).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })})` : '';
   $('notify').value = s.notify;
   $('autoOpen').checked = s.autoOpen;
   demo = s.demo;
@@ -74,6 +76,7 @@ async function apply(config, done) {
   try { await ask('rules', config); stored = ''; await draw(); say(done); } catch (e) { say(e.message, true); bar(); }
 }
 $('saveRules').addEventListener('click', () => apply(JSON.stringify(ui.config) === builtIn ? null : ui.config, 'Saved and checked.'));
+$('undoLast').addEventListener('click', async () => { $('undoLast').disabled = true; say('Taking back the last change…'); await run('undo', undefined, 'The last change was taken back.'); bar(); });
 $('discard').addEventListener('click', () => { showRules(true); say('Changes discarded.'); });
 window.addEventListener('beforeunload', (e) => { if (!$('saveBar').hidden) e.preventDefault(); });
 const download = (text, type, name) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000); };
@@ -84,7 +87,7 @@ script.then((t) => { $('ps1').hidden = !t; });
 $('ps1').addEventListener('click', async () => download((await script).replace(/\$scopes = @\([\s\S]*?\n\)/, () => `$scopes = @(\n${scopesFor(info.config).map((s) => `    '${s}',\n`).join('')}    'openid', 'profile', 'offline_access'\n)`), 'text/plain', 'New-MonitorApp.ps1'));
 $('permit').addEventListener('click', () => { say('Signing in…'); run('permit', undefined, 'The permission is there. All checks run.'); });
 $('again').addEventListener('click', async () => { say('Checking…'); await run('poll', undefined, ''); if (info.missing.length) say('The permission is still missing.', true); else say('All checks run.'); });
-chrome.storage.onChanged.addListener((c, area) => { if (area === 'local' && (c.config || c.missing)) draw().catch(() => {}); });
+chrome.storage.onChanged.addListener((c, area) => { if (area === 'local' && (c.config || c.missing || c.history)) draw().catch(() => {}); });
 let demo = false;
 $('demo').addEventListener('click', () => run('demo', !demo, demo ? 'Demo ended.' : 'Demo data is active. Click the icon of the extension to open the side panel.'));
 $('csv').addEventListener('click', async () => {
