@@ -1,4 +1,4 @@
-import { TABS, tabOf, changeText, asText, syncScript, errorCode, deviceId, deviceLink, shortUser } from './engine.js';
+import { TABS, tabOf, checkOf, changeText, asText, syncScript, errorCode, deviceId, deviceLink, shortUser } from './engine.js';
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text) n.textContent = text; return n; };
 const send = async (cmd, arg) => {
@@ -14,6 +14,7 @@ const TITLES = { fresh: 'New in the last 24 hours', older: 'Open for longer', qu
 const MAX = 100;   // rows per section, the CSV export has all
 const DAY = 864e5, RANK = { high: 0, normal: 1 };
 const unfolded = new Set();   // findings whose device list is open; the list is drawn again after every check
+let rules = { rules: [] };   // for the menu
 let shown = {}, person = '', tab = '', known = null;
 
 // Line icons, 20 x 20
@@ -69,13 +70,22 @@ function actionsFor(f) {
   if (code) out.push([`Search ${code} on Microsoft Learn`, () => chrome.tabs.create({ url: 'https://learn.microsoft.com/search/?terms=' + encodeURIComponent(code) })]);
   if (script) out.push(['Copy PowerShell to sync the devices', copy(script, 'Script')]);
   if (f.state === 'open') out.push(['Dismiss', () => send('dismiss', [f.id])]);
+  const check = checkOf(f, rules);
+  if (check) out.push(['Change this check…', () => { openMenu(levelActions(check), at.x, at.y, menuFrom); }]);
   return out;
 }
-let menuFrom = null;
+// Second menu: the level of the check behind the finding. This changes only the rules in this browser.
+function levelActions({ key, rule, name }) {
+  const set = (level, text) => async () => { if ((await send('level', { rule: rule.id, key, level })).ok) say(text); };
+  return [...[['high', 'Important'], ['normal', 'Normal'], ['quiet', 'List only']].map(([level, label]) => [`${label}${rule.level === level ? ' (now)' : ''}`, set(level, 'This check is now: ' + label)]),
+    ['Turn this check off', set('off', 'Check turned off')],
+    ['Open the settings of this check', () => chrome.tabs.create({ url: chrome.runtime.getURL('options.html#' + name) })]];
+}
+let menuFrom = null, at = { x: 0, y: 0 };
 function closeMenu(back) { if ($('menu').hidden) return; $('menu').hidden = true; if (back && menuFrom && menuFrom.isConnected) menuFrom.focus(); }
 function openMenu(actions, x, y, from) {
   const menu = $('menu');
-  menuFrom = from;
+  menuFrom = from; at = { x, y };
   menu.replaceChildren(...actions.map(([label, run]) => { const b = el('button', '', label); b.setAttribute('role', 'menuitem'); b.addEventListener('click', () => { closeMenu(true); run(); }); return b; }));
   menu.hidden = false;
   menu.style.left = Math.max(8, Math.min(x, innerWidth - menu.offsetWidth - 8)) + 'px';
@@ -156,6 +166,7 @@ function drawTabs(open) {
 async function draw() {
   const [{ data: s = {} }, { findings = [], status = {}, memory = {} }, { token }] = await Promise.all([send('info'), chrome.storage.local.get(['findings', 'status', 'memory']), chrome.storage.session.get('token')]);
   const ready = !!(s.tenantId && s.clientId), signedOut = ready && !s.demo && (!token || !!status.signIn);
+  rules = s.config || rules;
   $('name').textContent = document.title = chrome.runtime.getManifest().short_name || chrome.runtime.getManifest().name;
   $('status').className = s.demo ? 'demo' : status.error || status.signIn ? 'error' : ready && !s.paused && status.lastOk ? 'ok' : '';
   $('status').textContent = s.demo ? 'Demo data'
@@ -163,7 +174,7 @@ async function draw() {
     : s.paused ? 'Paused, nothing is checked'
     : status.signIn ? 'Signed out. ' + status.signIn
     : status.error ? 'The last check had errors. ' + status.error
-    : status.lastOk ? `Last check ${clock(status.lastOk)}` : 'Not checked yet';
+    : status.lastOk ? `Last check ${clock(status.lastOk)}${(s.missing || []).length ? '. Some checks need another permission, see the settings' : ''}` : 'Not checked yet';
   $('status').title = token && token.account ? 'Signed in as ' + token.account : '';
   $('start').hidden = !s.demo && ready && (!signedOut || s.paused);
   $('startText').textContent = s.demo ? 'Users, devices and findings are made up. The rules are the real ones.' : ready ? 'Sign in to start the checks.' : 'Connect the monitor to your tenant, or look at it with demo data first.';
