@@ -39,11 +39,12 @@ Sources: Learn – [Use PowerShell scripts on Windows devices](https://learn.mic
 - "Mark devices with no compliance policy assigned as" defaults to **Compliant** – set Not compliant when you use Conditional Access.
 - Compliance status validity period: default 30 days – silence alone makes a device noncompliant.
 - Windows: client-driven evaluation (preview) – a local change can trigger a new check.
+- **Software compliance (Windows, preview):** a separate policy type (Compliance → Create policy → Windows 10 and later → **Software compliance**) marks a device noncompliant when restricted software is found – defined by product family name and, for MSI, product code, or imported as JSON. Uninstalling the software triggers a re-evaluation on the device.
 - **Users or devices?** Both work on 1:1 Windows devices. User groups follow the user, but without a signed-in user the policy is not re-evaluated (lab observation). Device groups evaluate under System, so the state is current at first sign-in. Shared and kiosk devices need device groups.
 - The result is always a device state written to the Entra device object – Conditional Access reads it there.
 - **Blocked?** Entra admin center → Sign-in logs, filter Conditional Access = Failure: the Conditional Access tab names the policy and what was missing; Device info shows what Entra knew. Errors: `53000` DeviceNotCompliant, `53001` DeviceNotDomainJoined, `53003` BlockedByConditionalAccess. Empty device info: the browser did not pass the device identity.
 
-Sources: Learn – [Device compliance get started](https://learn.microsoft.com/intune/device-security/compliance/overview) · [Monitor results of your Intune device compliance policies](https://learn.microsoft.com/intune/device-security/compliance/monitor-policy) · [Conditional Access sign-in troubleshooting](https://learn.microsoft.com/entra/identity/conditional-access/troubleshoot-conditional-access)
+Sources: Learn – [Device compliance get started](https://learn.microsoft.com/intune/device-security/compliance/overview) · [Monitor results of your Intune device compliance policies](https://learn.microsoft.com/intune/device-security/compliance/monitor-policy) · [Windows software compliance policy](https://learn.microsoft.com/intune/device-security/compliance/software-compliance-policy-windows) · [Conditional Access sign-in troubleshooting](https://learn.microsoft.com/entra/identity/conditional-access/troubleshoot-conditional-access)
 
 ## 8. SSO and Microsoft Entra Kerberos
 
